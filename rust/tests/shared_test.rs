@@ -505,3 +505,87 @@ fn profile_value_is_checked_against_its_schema() {
         );
     }
 }
+
+async fn get_password(dsn: impl Fn(&str) -> String) -> Option<String> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("bind");
+    let addr = listener.local_addr().expect("addr").to_string();
+    let server = tokio::spawn(async move {
+        let (mut conn, _) = listener.accept().await.expect("accept");
+        let size = conn.read_u32().await.expect("startup");
+        let mut startup = vec![0u8; size as usize - 4];
+        conn.read_exact(&mut startup).await.expect("startup");
+        conn.write_all(&[b'R', 0, 0, 0, 8, 0, 0, 0, 3])
+            .await
+            .expect("auth request");
+        if conn.read_u8().await.ok()? != b'p' {
+            return None;
+        }
+        let size = conn.read_u32().await.ok()?;
+        let mut body = vec![0u8; size as usize - 4];
+        conn.read_exact(&mut body).await.ok()?;
+        Some(
+            String::from_utf8(body)
+                .expect("utf8")
+                .trim_end_matches('\0')
+                .to_string(),
+        )
+    });
+    let manager = samna_auth_middleware::shared::db::get_connector(&dsn(&addr)).expect("connector");
+    let pool = deadpool_postgres::Pool::builder(manager)
+        .runtime(deadpool_postgres::Runtime::Tokio1)
+        .build()
+        .expect("pool");
+    let _ = pool.get().await;
+    tokio::time::timeout(std::time::Duration::from_secs(10), server)
+        .await
+        .expect("no password reached the server")
+        .expect("server")
+}
+
+#[tokio::test]
+async fn get_connector_logs_in_with_the_password_or_an_entra_token() {
+    let dir = std::env::temp_dir().join(format!("sauth-entra-{}", Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).expect("dir");
+    let calls = dir.join("calls");
+    let az = dir.join("az");
+    std::fs::write(
+        &az,
+        format!(
+            "#!/bin/sh\necho x >> '{}'\nprintf '{{\"accessToken\":\"entra-token\",\"expires_on\":%s,\"tokenType\":\"Bearer\"}}' $(( $(date +%s) + 3600 ))\n",
+            calls.display()
+        ),
+    )
+    .expect("az");
+    std::fs::set_permissions(&az, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+        .expect("az mode");
+    let path = std::env::var("PATH").unwrap_or_default();
+    unsafe {
+        std::env::set_var("PATH", format!("{}:{path}", dir.display()));
+        std::env::set_var("PGPASSWORD", "secret");
+    }
+    let password =
+        get_password(|addr| format!("postgres://app:secret@{addr}/app?sslmode=disable")).await;
+    assert_eq!(password.as_deref(), Some("secret"));
+    let password = get_password(|addr| format!("postgres://app@{addr}/app?sslmode=disable")).await;
+    assert_eq!(password, None);
+    assert!(!calls.exists(), "entra token fetched with PGPASSWORD set");
+    unsafe {
+        std::env::remove_var("PGPASSWORD");
+    }
+    let password = get_password(|addr| format!("postgres://app@{addr}/app?sslmode=disable")).await;
+    assert_eq!(password.as_deref(), Some("entra-token"));
+    let password = get_password(|addr| format!("postgres://app@{addr}/app?sslmode=disable")).await;
+    assert_eq!(password.as_deref(), Some("entra-token"));
+    let fetched = std::fs::read_to_string(&calls)
+        .expect("calls")
+        .lines()
+        .count();
+    assert_eq!(fetched, 1, "entra token fetched {fetched} times, want 1");
+    unsafe {
+        std::env::set_var("PATH", path);
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

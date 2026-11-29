@@ -24,7 +24,9 @@ impl Db {
         let (tx, rx) = mpsc::channel(LISTEN_BUFFER);
         let conn_str = self.conn_str.clone();
         let channel = channel.to_string();
-        let (client, mut connection) = tokio_postgres::connect(&conn_str, crate::shared::db::tls())
+        let (client, mut connection) = crate::shared::db::get_config(&conn_str)
+            .await?
+            .connect(crate::shared::db::tls())
             .await
             .map_err(|e| Error::other(format!("listener: {e}")))?;
         let (notify_tx, mut notify_rx) = mpsc::unbounded_channel::<AsyncMessage>();

@@ -16,6 +16,9 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
+	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
+	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
 	"github.com/labstack/echo/v4"
 	"github.com/lib/pq"
 	"github.com/nimling/samna-auth-middleware/v2/client"
@@ -34,6 +37,7 @@ type DB struct {
 	Usage   *ObjectUsage
 	stmts   sync.Map
 	listen  *listen
+	entra   bool
 
 	RouteToProphet bool
 	Prophet        bool
@@ -222,9 +226,10 @@ func Connect(logger echo.Logger) (*DB, error) {
 		return nil, errors.New("PGUSER not set")
 	}
 
-	pgPass, exists := os.LookupEnv("PGPASSWORD")
-	if !exists {
-		return nil, errors.New("PGPASSWORD not set")
+	pgPass, password := os.LookupEnv("PGPASSWORD")
+	login := pgUser
+	if password {
+		login = pgUser + ":" + pgPass
 	}
 
 	sslMode := os.Getenv("PGSSLMODE")
@@ -232,11 +237,14 @@ func Connect(logger echo.Logger) (*DB, error) {
 		sslMode = "verify-full"
 	}
 
-	dsn := fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=%s", pgUser, pgPass, pgHost, pgPort, pgDatabase, sslMode)
+	dsn := fmt.Sprintf("postgres://%s@%s:%s/%s?sslmode=%s", login, pgHost, pgPort, pgDatabase, sslMode)
 	redactedDSN := fmt.Sprintf("postgres://%s:*********@%s:%s/%s?sslmode=%s", pgUser, pgHost, pgPort, pgDatabase, sslMode)
 
 	logger.Info("DSN:", redactedDSN)
-	db := &DB{DB: openPool(dsn), Logger: logger, ConnStr: dsn, listen: &listen{subs: make(map[string]map[chan *pq.Notification]struct{})}}
+	if !password {
+		logger.Info("PGPASSWORD not set: the database login is an Entra token")
+	}
+	db := &DB{DB: openPool(dsn), Logger: logger, ConnStr: dsn, entra: !password, listen: &listen{subs: make(map[string]map[chan *pq.Notification]struct{})}}
 	if err := db.Ping(); err != nil {
 		return nil, fmt.Errorf("ping: %w", err)
 	}
@@ -294,8 +302,7 @@ func (d *DB) Close() error {
 }
 
 func openPool(dsn string) *bun.DB {
-	sqlDB := sql.OpenDB(GetCodeHashConnector(pgdriver.NewConnector(
-		pgdriver.WithDSN(dsn),
+	sqlDB := sql.OpenDB(GetCodeHashConnector(GetConnector(dsn,
 		pgdriver.WithReadTimeout(120*time.Second),
 		pgdriver.WithWriteTimeout(120*time.Second),
 		pgdriver.WithDialTimeout(30*time.Second),
@@ -445,6 +452,75 @@ func holdSyncLock(ctx context.Context, conn *bun.Conn, interval time.Duration, w
 func discardConn(conn *bun.Conn) {
 	_ = conn.Raw(func(any) error { return driver.ErrBadConn })
 	_ = conn.Close()
+}
+
+const entraScope = "https://ossrdbms-aad.database.windows.net/.default"
+
+type entraToken struct {
+	mu         sync.Mutex
+	credential azcore.TokenCredential
+	token      azcore.AccessToken
+}
+
+var entra entraToken
+
+func (e *entraToken) get(ctx context.Context) (string, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if time.Until(e.token.ExpiresOn) > 5*time.Minute {
+		return e.token.Token, nil
+	}
+	if e.credential == nil {
+		credential, err := azidentity.NewDefaultAzureCredential(nil)
+		if err != nil {
+			return "", fmt.Errorf("entra credential: %w", err)
+		}
+		e.credential = credential
+	}
+	token, err := e.credential.GetToken(ctx, policy.TokenRequestOptions{Scopes: []string{entraScope}})
+	if err != nil {
+		return "", fmt.Errorf("entra token: %w", err)
+	}
+	e.token = token
+	return token.Token, nil
+}
+
+func GetConnector(dsn string, opts ...pgdriver.Option) driver.Connector {
+	connector := pgdriver.NewConnector(append([]pgdriver.Option{pgdriver.WithDSN(dsn)}, opts...)...)
+	if _, password := os.LookupEnv("PGPASSWORD"); password || connector.Config().Password != "" {
+		return connector
+	}
+	return entraConnector{Connector: connector}
+}
+
+type entraConnector struct {
+	*pgdriver.Connector
+}
+
+func (c entraConnector) Connect(ctx context.Context) (driver.Conn, error) {
+	token, err := entra.get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	conf := *c.Config()
+	conf.Password = token
+	return pgdriver.NewConnector(pgdriver.WithConfig(&conf)).Connect(ctx)
+}
+
+func (d *DB) getListenDSN(ctx context.Context) (string, error) {
+	if !d.entra {
+		return d.ConnStr, nil
+	}
+	u, err := url.Parse(d.ConnStr)
+	if err != nil {
+		return "", err
+	}
+	token, err := entra.get(ctx)
+	if err != nil {
+		return "", err
+	}
+	u.User = url.UserPassword(u.User.Username(), token)
+	return u.String(), nil
 }
 
 func GetCodeHashConnector(connector driver.Connector) driver.Connector {

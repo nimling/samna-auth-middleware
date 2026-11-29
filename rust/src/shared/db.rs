@@ -2,7 +2,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-use deadpool_postgres::{Manager, ManagerConfig, Object, Pool, RecyclingMethod};
+use azure_core::credentials::{AccessToken, TokenCredential};
+use azure_core::time::OffsetDateTime;
+use azure_identity::{DeveloperToolsCredential, ManagedIdentityCredential};
+use deadpool_postgres::{Connect, Manager, ManagerConfig, Object, Pool, RecyclingMethod};
 use regex::Regex;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -505,17 +508,107 @@ pub fn tls() -> tokio_postgres_rustls::MakeRustlsConnect {
     tokio_postgres_rustls::MakeRustlsConnect::new(config)
 }
 
-fn pool_from(dsn: &str) -> Result<Pool> {
+const ENTRA_SCOPE: &str = "https://ossrdbms-aad.database.windows.net/.default";
+
+struct EntraToken {
+    credentials: Vec<Arc<dyn TokenCredential>>,
+    token: Option<AccessToken>,
+}
+
+static ENTRA: tokio::sync::Mutex<EntraToken> = tokio::sync::Mutex::const_new(EntraToken {
+    credentials: Vec::new(),
+    token: None,
+});
+
+async fn get_entra_token() -> Result<String> {
+    let mut entra = ENTRA.lock().await;
+    if let Some(token) = &entra.token
+        && token.expires_on - OffsetDateTime::now_utc() > time::Duration::minutes(5)
+    {
+        return Ok(token.token.secret().to_string());
+    }
+    if entra.credentials.is_empty() {
+        let developer: Arc<dyn TokenCredential> = DeveloperToolsCredential::new(None)
+            .map_err(|e| Error::other(format!("entra credential: {e}")))?;
+        let managed: Arc<dyn TokenCredential> = ManagedIdentityCredential::new(None)
+            .map_err(|e| Error::other(format!("entra credential: {e}")))?;
+        entra.credentials = vec![developer, managed];
+    }
+    let mut errors = Vec::new();
+    for credential in entra.credentials.clone() {
+        match credential.get_token(&[ENTRA_SCOPE], None).await {
+            Ok(token) => {
+                let secret = token.token.secret().to_string();
+                entra.token = Some(token);
+                return Ok(secret);
+            }
+            Err(e) => errors.push(e.to_string()),
+        }
+    }
+    Err(Error::other(format!("entra token: {}", errors.join("; "))))
+}
+
+fn entra_login(config: &tokio_postgres::Config) -> bool {
+    std::env::var_os("PGPASSWORD").is_none() && config.get_password().is_none_or(|p| p.is_empty())
+}
+
+pub(crate) async fn get_config(dsn: &str) -> Result<tokio_postgres::Config> {
+    let mut config: tokio_postgres::Config = dsn
+        .parse()
+        .map_err(|e: tokio_postgres::Error| Error::other(format!("dsn: {e}")))?;
+    if entra_login(&config) {
+        config.password(get_entra_token().await?);
+    }
+    Ok(config)
+}
+
+struct EntraConnect;
+
+impl Connect for EntraConnect {
+    fn connect(
+        &self,
+        pg_config: &tokio_postgres::Config,
+    ) -> futures::future::BoxFuture<
+        '_,
+        std::result::Result<
+            (tokio_postgres::Client, tokio::task::JoinHandle<()>),
+            tokio_postgres::Error,
+        >,
+    > {
+        let mut pg_config = pg_config.clone();
+        Box::pin(async move {
+            match get_entra_token().await {
+                Ok(token) => {
+                    pg_config.password(token);
+                }
+                Err(e) => tracing::error!("{e}"),
+            }
+            let (client, connection) = pg_config.connect(tls()).await?;
+            let task = tokio::spawn(async move {
+                if let Err(e) = connection.await {
+                    tracing::warn!("connection: {e}");
+                }
+            });
+            Ok((client, task))
+        })
+    }
+}
+
+pub fn get_connector(dsn: &str) -> Result<Manager> {
     let config: tokio_postgres::Config = dsn
         .parse()
         .map_err(|e: tokio_postgres::Error| Error::other(format!("dsn: {e}")))?;
-    let manager = Manager::from_config(
-        config,
-        tls(),
-        ManagerConfig {
-            recycling_method: RecyclingMethod::Fast,
-        },
-    );
+    let manager_config = ManagerConfig {
+        recycling_method: RecyclingMethod::Fast,
+    };
+    if entra_login(&config) {
+        return Ok(Manager::from_connect(config, EntraConnect, manager_config));
+    }
+    Ok(Manager::from_config(config, tls(), manager_config))
+}
+
+fn pool_from(dsn: &str) -> Result<Pool> {
+    let manager = get_connector(dsn)?;
     Pool::builder(manager)
         .max_size(25)
         .wait_timeout(Some(Duration::from_secs(30)))
@@ -530,18 +623,23 @@ pub async fn connect() -> Result<Db> {
     let pg_database = pg_env("PGDATABASE")?;
     let pg_port = pg_env("PGPORT")?;
     let pg_user = pg_env("PGUSER")?;
-    let pg_pass = pg_env("PGPASSWORD")?;
+    let pg_pass = std::env::var("PGPASSWORD").ok();
+    let login = match &pg_pass {
+        Some(pg_pass) => format!("{pg_user}:{pg_pass}"),
+        None => pg_user.clone(),
+    };
     let ssl_mode = std::env::var("PGSSLMODE")
         .ok()
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "verify-full".to_string());
-    let dsn = format!(
-        "postgres://{pg_user}:{pg_pass}@{pg_host}:{pg_port}/{pg_database}?sslmode={ssl_mode}"
-    );
+    let dsn = format!("postgres://{login}@{pg_host}:{pg_port}/{pg_database}?sslmode={ssl_mode}");
     let redacted = format!(
         "postgres://{pg_user}:*********@{pg_host}:{pg_port}/{pg_database}?sslmode={ssl_mode}"
     );
     tracing::info!("DSN: {redacted}");
+    if pg_pass.is_none() {
+        tracing::info!("PGPASSWORD not set: the database login is an Entra token");
+    }
     let pool = pool_from(&dsn)?;
     {
         let conn = pool.get().await?;
