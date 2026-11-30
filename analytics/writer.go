@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/nimling/nimtel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/log/global"
@@ -19,8 +20,8 @@ const (
 	eventStart   = "session.start"
 )
 
-func PostSession(ctx context.Context, anonymousID, sessionKey string, context_ json.RawMessage, userID *uuid.UUID, userAgent string) {
-	attrs := visitAttributes(anonymousID, sessionKey, userID, userAgent)
+func PostSession(ctx context.Context, db *shared.DB, appOwnerID uuid.UUID, anonymousID, sessionKey string, context_ json.RawMessage, userID *uuid.UUID, userAgent string) {
+	attrs := visitAttributes(ctx, db, appOwnerID, anonymousID, sessionKey, userID, userAgent)
 	var fields map[string]any
 	if len(context_) > 0 && json.Unmarshal(context_, &fields) == nil {
 		for k, v := range fields {
@@ -30,12 +31,13 @@ func PostSession(ctx context.Context, anonymousID, sessionKey string, context_ j
 	emit(ctx, eventStart, time.Now(), attrs, attribute.Value{})
 }
 
-func Post(ctx context.Context, anonymousID, sessionKey string, userID *uuid.UUID, userAgent string, events []shared.AnalyticsEventInput) {
+func Post(ctx context.Context, db *shared.DB, appOwnerID uuid.UUID, anonymousID, sessionKey string, userID *uuid.UUID, userAgent string, events []shared.AnalyticsEventInput) {
+	visit := visitAttributes(ctx, db, appOwnerID, anonymousID, sessionKey, userID, userAgent)
 	for _, e := range events {
 		if e.Type == "" {
 			continue
 		}
-		attrs := append(visitAttributes(anonymousID, sessionKey, userID, userAgent), attribute.String("url.path", e.Path))
+		attrs := append(append([]attribute.KeyValue{}, visit...), attribute.String("url.path", e.Path))
 		at := time.Now()
 		if e.OccurredAt > 0 {
 			at = time.UnixMilli(e.OccurredAt)
@@ -54,8 +56,11 @@ func Post(ctx context.Context, anonymousID, sessionKey string, userID *uuid.UUID
 	}
 }
 
-func visitAttributes(anonymousID, sessionKey string, userID *uuid.UUID, userAgent string) []attribute.KeyValue {
+func visitAttributes(ctx context.Context, db *shared.DB, appOwnerID uuid.UUID, anonymousID, sessionKey string, userID *uuid.UUID, userAgent string) []attribute.KeyValue {
 	attrs := []attribute.KeyValue{attribute.String("anonymous_id", anonymousID)}
+	if root, owner := getOrganization(ctx, db, appOwnerID, userID); owner != uuid.Nil {
+		attrs = append(attrs, attribute.String(nimtel.RootKey, root.String()), attribute.String(nimtel.OwnerKey, owner.String()))
+	}
 	if sessionKey != "" {
 		attrs = append(attrs, attribute.String("session.id", sessionKey))
 	}
@@ -66,6 +71,55 @@ func visitAttributes(anonymousID, sessionKey string, userID *uuid.UUID, userAgen
 		attrs = append(attrs, attribute.String("user_agent.original", userAgent))
 	}
 	return attrs
+}
+
+func getOrganization(ctx context.Context, db *shared.DB, appOwnerID uuid.UUID, userID *uuid.UUID) (uuid.UUID, uuid.UUID) {
+	if db == nil {
+		return uuid.Nil, uuid.Nil
+	}
+	var roots []shared.Organization
+	if userID != nil && *userID != uuid.Nil {
+		if orgs, err := db.GetOrganizations(ctx, *userID, shared.ACCESS_READ, nil, 0); err == nil {
+			seen := map[uuid.UUID]bool{}
+			ids := []uuid.UUID{}
+			for _, o := range orgs {
+				if !seen[o.RootID] {
+					seen[o.RootID] = true
+					ids = append(ids, o.RootID)
+				}
+			}
+			if len(ids) > 0 {
+				if found, err := db.GetOrganizationsMany(ctx, ids, nil, nil); err == nil {
+					roots = found
+				}
+			}
+		}
+	}
+	var appOwner *shared.Organization
+	if appOwnerID != uuid.Nil {
+		if found, err := db.GetOrganizationsMany(ctx, []uuid.UUID{appOwnerID}, nil, nil); err == nil && len(found) == 1 {
+			appOwner = &found[0]
+		}
+	}
+	return getOwner(roots, appOwner)
+}
+
+func getOwner(roots []shared.Organization, appOwner *shared.Organization) (uuid.UUID, uuid.UUID) {
+	var customer *shared.Organization
+	count := 0
+	for i := range roots {
+		if roots[i].Type == shared.ORGANIZATION_TYPE_CUSTOMER {
+			customer = &roots[i]
+			count++
+		}
+	}
+	if count == 1 {
+		return customer.ID, customer.ID
+	}
+	if appOwner != nil {
+		return appOwner.RootID, appOwner.ID
+	}
+	return uuid.Nil, uuid.Nil
 }
 
 func emit(ctx context.Context, name string, at time.Time, attrs []attribute.KeyValue, body attribute.Value) {

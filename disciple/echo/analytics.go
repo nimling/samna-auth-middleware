@@ -11,6 +11,7 @@ import (
 
 	"github.com/nimling/samna-auth-middleware/v2/analytics"
 	"github.com/nimling/samna-auth-middleware/v2/client"
+	sdb "github.com/nimling/samna-auth-middleware/v2/disciple/sdb"
 	"github.com/nimling/samna-auth-middleware/v2/shared"
 )
 
@@ -76,6 +77,19 @@ func forwardedUser(ctx echo.Context) *uuid.UUID {
 	return nil
 }
 
+func captureDB(ctx echo.Context) (*shared.DB, uuid.UUID) {
+	db := sdb.Instance()
+	if db == nil {
+		return nil, uuid.Nil
+	}
+	app, err := db.DB.GetApp(ctx.Request().Context())
+	if err != nil {
+		ctx.Logger().Errorf("capture app: %v", err)
+		return db.DB, uuid.Nil
+	}
+	return db.DB, app.OwnerID
+}
+
 func PostAnalytics(ctx echo.Context) error {
 	var body shared.AnalyticsBatch
 	if err := ctx.Bind(&body); err != nil {
@@ -91,8 +105,9 @@ func PostAnalytics(ctx echo.Context) error {
 		return ctx.NoContent(http.StatusNoContent)
 	}
 	user, agent := forwardedUser(ctx), ctx.Request().UserAgent()
-	analytics.PostSession(ctx.Request().Context(), body.AnonymousID, body.SessionKey, body.Context, user, agent)
-	analytics.Post(ctx.Request().Context(), body.AnonymousID, body.SessionKey, user, agent, body.Events)
+	db, owner := captureDB(ctx)
+	analytics.PostSession(ctx.Request().Context(), db, owner, body.AnonymousID, body.SessionKey, body.Context, user, agent)
+	analytics.Post(ctx.Request().Context(), db, owner, body.AnonymousID, body.SessionKey, user, agent, body.Events)
 	return ctx.NoContent(http.StatusNoContent)
 }
 
@@ -115,6 +130,7 @@ func PostAnalyticsCapture(ctx echo.Context) error {
 	if !analyticsGranted(ctx, anonymousID) {
 		return ctx.NoContent(http.StatusNoContent)
 	}
-	analytics.Post(ctx.Request().Context(), anonymousID, "", forwardedUser(ctx), ctx.Request().UserAgent(), []shared.AnalyticsEventInput{{Type: "capture", Path: path, Payload: body}})
+	db, owner := captureDB(ctx)
+	analytics.Post(ctx.Request().Context(), db, owner, anonymousID, "", forwardedUser(ctx), ctx.Request().UserAgent(), []shared.AnalyticsEventInput{{Type: "capture", Path: path, Payload: body}})
 	return ctx.NoContent(http.StatusNoContent)
 }

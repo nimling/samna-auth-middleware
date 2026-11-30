@@ -107,6 +107,24 @@ func TestPostAnalyticsDropsTheBatchWithoutConsent(t *testing.T) {
 	}
 }
 
+func TestPostAnalyticsDropsTheBatchOfAnAppWithoutAnalytics(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusForbidden)
+		if _, err := w.Write([]byte(`{"data":[],"error":{"message":"Forbidden"},"count":0}`)); err != nil {
+			t.Errorf("write stub body: %v", err)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("SAUTH_ENDPOINT", srv.URL)
+	t.Setenv("SAUTH_APP_SLUG", "testapp")
+	t.Setenv("SAUTH_APP_SECRET", "secret")
+	recorder := postBatch(t)
+	if len(recorder.records) != 0 {
+		t.Fatalf("records = %d, want none while the app has no analytics", len(recorder.records))
+	}
+}
+
 func TestPostAnalyticsEmitsTheBatchAsLogRecords(t *testing.T) {
 	consentStub(t, true)
 	recorder := postBatch(t)
