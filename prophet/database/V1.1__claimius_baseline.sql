@@ -185,6 +185,10 @@ DROP TABLE IF EXISTS claimius.retention_export CASCADE;
 DROP TABLE IF EXISTS claimius.retention CASCADE;
 DROP TYPE IF EXISTS claimius.retention_class CASCADE;
 DROP TABLE IF EXISTS claimius.cli_login CASCADE;
+DROP TABLE IF EXISTS claimius.analytics_heat CASCADE;
+DROP TABLE IF EXISTS claimius.analytics_capture CASCADE;
+DROP TABLE IF EXISTS claimius.analytics_event CASCADE;
+DROP TABLE IF EXISTS claimius.analytics_session CASCADE;
 
 COMMENT ON COLUMN claimius.samna_user.profile IS 'The user''s public profile: one object of key to entry, every entry {"schema": {"type": ...}, "value": ...}, the schema a JSON Schema fragment a renderer reads and the value what it describes. The user''s own keys carry no dot and are written on Samna Auth through update_profile; an app writes <app slug>.<field> through upsert_profile_item. Written on every row of the user, so the sync carries the whole object to every app that sees the user.';
 
@@ -1719,111 +1723,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_consent_live_user ON claimius.consent (app
 CREATE UNIQUE INDEX IF NOT EXISTS idx_consent_live_anonymous ON claimius.consent (app_id, anonymous_id) WHERE user_id IS NULL AND revoked_at IS NULL;
 
 CREATE INDEX IF NOT EXISTS idx_consent_user ON claimius.consent (user_id) WHERE user_id IS NOT NULL;
-
-CREATE TABLE IF NOT EXISTS claimius.analytics_session (
-    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    app_id        UUID NOT NULL REFERENCES claimius.samna_app(id),
-    user_id       UUID,
-    anonymous_id  TEXT NOT NULL,
-    session_key   TEXT NOT NULL,
-    entry_path    TEXT,
-    referrer      TEXT,
-    user_agent    TEXT,
-    ip            INET,
-    language      TEXT,
-    timezone      TEXT,
-    platform      TEXT,
-    screen_width  INTEGER,
-    screen_height INTEGER,
-    device_pixel_ratio REAL,
-    context       JSONB NOT NULL DEFAULT '{}'::jsonb,
-    started_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-    last_seen_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-COMMENT ON TABLE claimius.analytics_session IS 'Durable context of one visit. Events reference it so context is written once.';
-
-COMMENT ON COLUMN claimius.analytics_session.session_key IS 'Browser generated session id. Unique per app.';
-
-COMMENT ON COLUMN claimius.analytics_session.context IS 'Everything else the recorder could read, as JSON.';
-
-CREATE UNIQUE INDEX IF NOT EXISTS idx_analytics_session_key ON claimius.analytics_session (app_id, session_key);
-
-CREATE INDEX IF NOT EXISTS idx_analytics_session_user ON claimius.analytics_session (app_id, user_id, started_at DESC);
-
-CREATE INDEX IF NOT EXISTS idx_analytics_session_anonymous ON claimius.analytics_session (app_id, anonymous_id, started_at DESC);
-
-CREATE TABLE IF NOT EXISTS claimius.analytics_event (
-    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    app_id      UUID NOT NULL REFERENCES claimius.samna_app(id),
-    session_id  UUID NOT NULL REFERENCES claimius.analytics_session(id),
-    user_id     UUID,
-    type        TEXT NOT NULL,
-    path        TEXT NOT NULL,
-    payload     JSONB NOT NULL DEFAULT '{}'::jsonb,
-    occurred_at TIMESTAMPTZ NOT NULL,
-    received_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
-COMMENT ON TABLE claimius.analytics_event IS 'Append only capture. One row per signal, pointer samples included.';
-
-COMMENT ON COLUMN claimius.analytics_event.type IS 'Signal kind such as click, pointer, scroll, input, submit, view.';
-
-COMMENT ON COLUMN claimius.analytics_event.payload IS 'Signal body. Coordinates, viewport, selector and text for a click, sample arrays for pointer.';
-
-COMMENT ON COLUMN claimius.analytics_event.occurred_at IS 'Browser clock at capture. received_at is the server clock at write.';
-
-CREATE INDEX IF NOT EXISTS idx_analytics_event_session ON claimius.analytics_event (session_id, occurred_at);
-
-CREATE INDEX IF NOT EXISTS idx_analytics_event_path ON claimius.analytics_event (app_id, path, occurred_at DESC);
-
-CREATE INDEX IF NOT EXISTS idx_analytics_event_type ON claimius.analytics_event (app_id, type, occurred_at DESC);
-
-CREATE INDEX IF NOT EXISTS idx_analytics_event_received ON claimius.analytics_event USING BRIN (received_at);
-
-CREATE TABLE IF NOT EXISTS claimius.analytics_capture (
-    id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    app_id         UUID NOT NULL REFERENCES claimius.samna_app(id),
-    path           TEXT NOT NULL,
-    content_type   TEXT NOT NULL,
-    body           BYTEA NOT NULL,
-    captured_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CONSTRAINT analytics_capture_app_id_path_key UNIQUE (app_id, path)
-);
-
-COMMENT ON TABLE claimius.analytics_capture IS 'A picture of a page as the browser rendered it, one per app, path and viewport width.';
-
-CREATE INDEX IF NOT EXISTS idx_analytics_capture_app ON claimius.analytics_capture (app_id, captured_at DESC);
-
-COMMENT ON TABLE claimius.analytics_capture IS 'A serialised copy of a page as the browser held it, one per app and path.';
-
-COMMENT ON COLUMN claimius.analytics_capture.body IS 'The document tree as posted, masked. content_type says what it is.';
-
-CREATE TABLE IF NOT EXISTS claimius.analytics_heat (
-    app_id         UUID NOT NULL REFERENCES claimius.samna_app(id),
-    path           TEXT NOT NULL,
-    viewport_width INTEGER NOT NULL,
-    type           TEXT NOT NULL,
-    bucket_x       INTEGER NOT NULL,
-    bucket_y       INTEGER NOT NULL,
-    day            DATE NOT NULL,
-    weight         BIGINT NOT NULL DEFAULT 0,
-    sessions       BIGINT NOT NULL DEFAULT 0,
-    PRIMARY KEY (app_id, path, viewport_width, type, day, bucket_x, bucket_y)
-);
-
-COMMENT ON TABLE claimius.analytics_heat IS 'The heat field as a grid. One row per cell per kind per day, folded out of analytics_event.';
-
-COMMENT ON COLUMN claimius.analytics_heat.bucket_x IS 'Page x at capture scale divided by claimius.analytics_bucket_size, floored.';
-
-COMMENT ON COLUMN claimius.analytics_heat.bucket_y IS 'Page y at capture scale divided by claimius.analytics_bucket_size, floored.';
-
-COMMENT ON COLUMN claimius.analytics_heat.weight IS 'Summed weight in the cell. A click counts 4 and every other kind counts 1, the same weighting the overlay draws with.';
-
-COMMENT ON COLUMN claimius.analytics_heat.sessions IS 'Distinct sessions that put weight in the cell, so a single visitor cannot read as a hot area.';
-
-CREATE INDEX IF NOT EXISTS idx_analytics_heat_read ON claimius.analytics_heat (app_id, path, day DESC);
-
 
 ALTER TABLE claimius.user_object ENABLE TRIGGER USER;
 ALTER TABLE claimius.user_users ENABLE TRIGGER USER;

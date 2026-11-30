@@ -18,14 +18,10 @@ func TestInitWithoutDatabaseIsRefused(t *testing.T) {
 func TestCallsBeforeInitAnswerNotStarted(t *testing.T) {
 	ctx := t.Context()
 	app := uuid.New()
-	if _, err := analytics.PostSession(ctx, app, "anon", "session", nil, nil, "", ""); !errors.Is(err, analytics.ErrNotStarted) {
-		t.Fatalf("PostSession = %v, want ErrNotStarted", err)
-	}
 	if _, err := analytics.GetConsent(ctx, app, nil, "anon"); !errors.Is(err, analytics.ErrNotStarted) {
 		t.Fatalf("GetConsent = %v, want ErrNotStarted", err)
 	}
 	if _, err := analytics.PostConsent(ctx, app, shared.ConsentRequest{AnonymousID: "anon"}, nil, "", ""); !errors.Is(err, analytics.ErrNotStarted) {
 		t.Fatalf("PostConsent = %v, want ErrNotStarted", err)
 	}
-	analytics.Post(app, "session", []shared.AnalyticsEventInput{{}})
 }

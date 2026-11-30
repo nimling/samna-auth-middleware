@@ -162,16 +162,6 @@ func RegisterEndpoints(g *echo.Group) {
 	consent := g.Group("/consent")
 	consent.GET("", h.GetConsent)
 	consent.POST("", h.PostConsent)
-
-	stat := g.Group("/analytics")
-	stat.POST("", h.PostAnalytics)
-	stat.POST("/capture", h.PostAnalyticsCapture)
-	stat.GET("/capture", h.GetAnalyticsCapture)
-	stat.GET("/heat", h.GetAnalyticsHeat)
-	stat.GET("/summary", h.GetAnalyticsSummary)
-	stat.GET("/app", h.GetAnalyticsApps)
-	stat.GET("/event", h.GetAnalyticsEvents)
-	stat.GET("/session", h.GetAnalyticsSessions)
 }
 
 func RegisterCapture(g *echo.Group) {
@@ -180,14 +170,4 @@ func RegisterCapture(g *echo.Group) {
 	analytics.POST("/consent", h.PostConsent)
 	analytics.POST("", h.PostAnalytics)
 	analytics.POST("/capture", h.PostAnalyticsCapture)
-}
-
-func RegisterCaptureRead(g *echo.Group) {
-	analytics := g.Group("/analytics")
-	analytics.GET("/app", h.GetAnalyticsApps)
-	analytics.GET("/event", h.GetAnalyticsEvents)
-	analytics.GET("/session", h.GetAnalyticsSessions)
-	analytics.GET("/capture", h.GetAnalyticsCapture)
-	analytics.GET("/heat", h.GetAnalyticsHeat)
-	analytics.GET("/summary", h.GetAnalyticsSummary)
 }

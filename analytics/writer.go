@@ -6,133 +6,106 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/labstack/gommon/log"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/log"
+	"go.opentelemetry.io/otel/log/global"
+
 	"github.com/nimling/samna-auth-middleware/v2/shared"
 )
 
-func PostSession(ctx context.Context, appID uuid.UUID, anonymousID, sessionKey string, context_ json.RawMessage, userID *uuid.UUID, ip, userAgent string) (bool, error) {
-	r := current()
-	if r == nil {
-		return false, ErrNotStarted
-	}
-	body := context_
-	if len(body) == 0 {
-		body = json.RawMessage("{}")
-	}
-	var result string
-	if err := r.db.NewRaw(
-		"SELECT claimius.upsert_analytics_session(?, ?, ?, ?::jsonb, ?, ?::inet, ?)",
-		appID, anonymousID, sessionKey, body, userID, nullString(ip), nullString(userAgent),
-	).Scan(ctx, &result); err != nil {
-		return false, err
-	}
-	var wrapper struct {
-		Session *shared.AnalyticsSession `json:"analytics_session"`
-	}
-	if err := json.Unmarshal([]byte(result), &wrapper); err != nil {
-		return false, err
-	}
-	return wrapper.Session != nil, nil
-}
+const (
+	scopeName    = "@nimling/samna-auth-middleware/analytics"
+	eventCapture = "capture"
+	eventStart   = "session.start"
+)
 
-func Post(appID uuid.UUID, sessionKey string, events []shared.AnalyticsEventInput) {
-	if len(events) == 0 {
-		return
-	}
-	r := current()
-	if r == nil {
-		log.Errorf("analytics: %d events dropped: %v", len(events), ErrNotStarted)
-		return
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.closed {
-		r.logger.Errorf("analytics: %d events dropped: the runner has ended", len(events))
-		return
-	}
-	select {
-	case r.jobs <- job{appID: appID, sessionKey: sessionKey, events: events}:
-	default:
-		r.logger.Errorf("analytics: job queue full, dropped %d events", len(events))
-	}
-}
-
-func (r *runner) writeLoop(ctx context.Context) {
-	work := context.WithoutCancel(ctx)
-	for {
-		select {
-		case <-ctx.Done():
-			r.drain(work)
-			return
-		case j := <-r.jobs:
-			r.exec(work, j)
+func PostSession(ctx context.Context, anonymousID, sessionKey string, context_ json.RawMessage, userID *uuid.UUID, userAgent string) {
+	attrs := visitAttributes(anonymousID, sessionKey, userID, userAgent)
+	var fields map[string]any
+	if len(context_) > 0 && json.Unmarshal(context_, &fields) == nil {
+		for k, v := range fields {
+			attrs = append(attrs, attribute.KeyValue{Key: attribute.Key(k), Value: value(v)})
 		}
 	}
+	emit(ctx, eventStart, time.Now(), attrs, attribute.Value{})
 }
 
-func (r *runner) drain(ctx context.Context) {
-	r.mu.Lock()
-	r.closed = true
-	r.mu.Unlock()
-	drainCtx, cancel := context.WithTimeout(ctx, drainTimeout)
-	defer cancel()
-	for {
-		select {
-		case j := <-r.jobs:
-			r.exec(drainCtx, j)
-		default:
-			return
+func Post(ctx context.Context, anonymousID, sessionKey string, userID *uuid.UUID, userAgent string, events []shared.AnalyticsEventInput) {
+	for _, e := range events {
+		if e.Type == "" {
+			continue
 		}
-	}
-}
-
-func (r *runner) exec(ctx context.Context, j job) {
-	body, err := json.Marshal(j.events)
-	if err != nil {
-		r.logger.Errorf("analytics exec marshal: %v", err)
-		return
-	}
-	var written int
-	if err := r.db.NewRaw(
-		"SELECT claimius.insert_analytics_events(?, ?, ?::jsonb)",
-		j.appID, j.sessionKey, json.RawMessage(body),
-	).Scan(ctx, &written); err != nil {
-		r.logger.Errorf("analytics exec: %v", err)
-	}
-}
-
-func (r *runner) foldLoop(ctx context.Context) {
-	ticker := time.NewTicker(foldInterval)
-	defer ticker.Stop()
-	r.fold(ctx)
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			r.fold(ctx)
+		attrs := append(visitAttributes(anonymousID, sessionKey, userID, userAgent), attribute.String("url.path", e.Path))
+		at := time.Now()
+		if e.OccurredAt > 0 {
+			at = time.UnixMilli(e.OccurredAt)
 		}
+		var body attribute.Value
+		if e.Type == eventCapture {
+			attrs = append(attrs, attribute.String("content_type", "application/json"))
+			body = attribute.ByteSliceValue(e.Payload)
+		} else if len(e.Payload) > 0 {
+			var payload any
+			if json.Unmarshal(e.Payload, &payload) == nil {
+				body = value(payload)
+			}
+		}
+		emit(ctx, e.Type, at, attrs, body)
 	}
 }
 
-func (r *runner) fold(ctx context.Context) {
-	now := time.Now().UTC()
-
-	var cells int64
-	if err := r.db.NewRaw(
-		"SELECT claimius.upsert_analytics_heat(?::date, ?::date)",
-		day(now.AddDate(0, 0, -1)), day(now),
-	).Scan(ctx, &cells); err != nil {
-		r.logger.Errorf("analytics fold: %v", err)
-		return
+func visitAttributes(anonymousID, sessionKey string, userID *uuid.UUID, userAgent string) []attribute.KeyValue {
+	attrs := []attribute.KeyValue{attribute.String("anonymous_id", anonymousID)}
+	if sessionKey != "" {
+		attrs = append(attrs, attribute.String("session.id", sessionKey))
 	}
-	if cells > 0 {
-		r.logger.Infof("analytics fold: %d cells written", cells)
+	if userID != nil && *userID != uuid.Nil {
+		attrs = append(attrs, attribute.String("user.id", userID.String()))
 	}
+	if userAgent != "" {
+		attrs = append(attrs, attribute.String("user_agent.original", userAgent))
+	}
+	return attrs
 }
 
-func day(t time.Time) string {
-	return t.Format("2006-01-02")
+func emit(ctx context.Context, name string, at time.Time, attrs []attribute.KeyValue, body attribute.Value) {
+	var rec log.Record
+	rec.SetTimestamp(at)
+	rec.SetObservedTimestamp(time.Now())
+	rec.SetSeverity(log.SeverityInfo)
+	rec.SetEventName(name)
+	rec.SetBody(body)
+	rec.AddAttributes(append(attrs, attribute.String("event.name", name))...)
+	global.GetLoggerProvider().Logger(scopeName).Emit(ctx, rec)
+}
+
+func value(v any) attribute.Value {
+	switch x := v.(type) {
+	case nil:
+		return attribute.Value{}
+	case string:
+		return attribute.StringValue(x)
+	case bool:
+		return attribute.BoolValue(x)
+	case float64:
+		if x == float64(int64(x)) {
+			return attribute.Int64Value(int64(x))
+		}
+		return attribute.Float64Value(x)
+	case []any:
+		items := make([]attribute.Value, 0, len(x))
+		for _, item := range x {
+			items = append(items, value(item))
+		}
+		return attribute.SliceValue(items...)
+	case map[string]any:
+		kvs := make([]attribute.KeyValue, 0, len(x))
+		for k, item := range x {
+			kvs = append(kvs, attribute.KeyValue{Key: attribute.Key(k), Value: value(item)})
+		}
+		return attribute.MapValue(kvs...)
+	}
+	return attribute.Value{}
 }
 
 func nullString(s string) *string {

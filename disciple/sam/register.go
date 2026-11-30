@@ -49,16 +49,6 @@ func RegisterCapture(g *echo.Group) {
 	analytics.POST("/capture", h.PostAnalyticsCapture)
 }
 
-func RegisterCaptureRead(g *echo.Group) {
-	analytics := g.Group("/analytics")
-	analytics.GET("/app", h.GetAnalyticsApps)
-	analytics.GET("/event", h.GetAnalyticsEvents)
-	analytics.GET("/session", h.GetAnalyticsSessions)
-	analytics.GET("/capture", h.GetAnalyticsCapture)
-	analytics.GET("/heat", h.GetAnalyticsHeat)
-	analytics.GET("/summary", h.GetAnalyticsSummary)
-}
-
 func RegisterCli(g *echo.Group) {
 	cli := g.Group("/cli")
 	cli.POST("/token", h.PostCliToken, smw.RateLimit)

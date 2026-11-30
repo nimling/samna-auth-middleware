@@ -1,6 +1,7 @@
 package echo
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
@@ -58,48 +59,21 @@ func PostConsent(ctx echo.Context) error {
 	return respondJSON(ctx, http.StatusOK, state, 1)
 }
 
-func GetAnalyticsApps(ctx echo.Context) error {
-	items := make([]shared.AnalyticsApp, 0)
+func analyticsGranted(ctx echo.Context, anonymousID string) bool {
+	var state shared.ConsentState
 	forwarded := client.WithForward(ctx.Request().Context(), forwardContext(ctx))
-	if err := client.Get(forwarded, "analytics/app", &items); err != nil {
-		ctx.Logger().Errorf("GetAnalyticsApps: %v", err)
-		return respondError(ctx, http.StatusBadGateway, "Analytics service unavailable")
+	if err := client.Get(forwarded, "consent?anonymous_id="+url.QueryEscape(anonymousID), &state); err != nil {
+		ctx.Logger().Errorf("consent: %v", err)
+		return false
 	}
-	return respondJSON(ctx, http.StatusOK, items, len(items))
+	return state.Categories.Analytics
 }
 
-func GetAnalyticsEvents(ctx echo.Context) error {
-	items := make([]shared.AnalyticsEvent, 0)
-	forwarded := client.WithForward(ctx.Request().Context(), forwardContext(ctx))
-	if err := client.Get(forwarded, "analytics/event"+passthroughQuery(ctx), &items); err != nil {
-		ctx.Logger().Errorf("GetAnalyticsEvents: %v", err)
-		return respondError(ctx, http.StatusBadGateway, "Analytics service unavailable")
+func forwardedUser(ctx echo.Context) *uuid.UUID {
+	if id, ok := ctx.Get("user_id").(uuid.UUID); ok && id != uuid.Nil {
+		return &id
 	}
-	return respondJSON(ctx, http.StatusOK, items, len(items))
-}
-
-func GetAnalyticsSessions(ctx echo.Context) error {
-	items := make([]shared.AnalyticsSession, 0)
-	forwarded := client.WithForward(ctx.Request().Context(), forwardContext(ctx))
-	if err := client.Get(forwarded, "analytics/session"+passthroughQuery(ctx), &items); err != nil {
-		ctx.Logger().Errorf("GetAnalyticsSessions: %v", err)
-		return respondError(ctx, http.StatusBadGateway, "Analytics service unavailable")
-	}
-	return respondJSON(ctx, http.StatusOK, items, len(items))
-}
-
-func passthroughQuery(ctx echo.Context) string {
-	allowed := []string{"app", "type", "path", "session_id", "visitor", "anonymous_id", "from", "to", "limit", "offset", "viewport_width"}
-	values := url.Values{}
-	for _, key := range allowed {
-		if v := ctx.QueryParam(key); v != "" {
-			values.Set(key, v)
-		}
-	}
-	if len(values) == 0 {
-		return ""
-	}
-	return "?" + values.Encode()
+	return nil
 }
 
 func PostAnalytics(ctx echo.Context) error {
@@ -113,15 +87,18 @@ func PostAnalytics(ctx echo.Context) error {
 	if body.AnonymousID == "" || body.SessionKey == "" {
 		return ctx.NoContent(http.StatusNoContent)
 	}
-	forwarded := client.WithForward(ctx.Request().Context(), forwardContext(ctx))
-	if err := client.Post(forwarded, "analytics", body, nil); err != nil {
-		ctx.Logger().Errorf("PostAnalytics: %v", err)
+	if !analyticsGranted(ctx, body.AnonymousID) {
+		return ctx.NoContent(http.StatusNoContent)
 	}
+	user, agent := forwardedUser(ctx), ctx.Request().UserAgent()
+	analytics.PostSession(ctx.Request().Context(), body.AnonymousID, body.SessionKey, body.Context, user, agent)
+	analytics.Post(ctx.Request().Context(), body.AnonymousID, body.SessionKey, user, agent, body.Events)
 	return ctx.NoContent(http.StatusNoContent)
 }
 
 func PostAnalyticsCapture(ctx echo.Context) error {
-	if ctx.QueryParam("path") == "" {
+	path := ctx.QueryParam("path")
+	if path == "" {
 		return ctx.NoContent(http.StatusNoContent)
 	}
 	body, err := io.ReadAll(io.LimitReader(ctx.Request().Body, analytics.CaptureBytesMax+1))
@@ -131,40 +108,13 @@ func PostAnalyticsCapture(ctx echo.Context) error {
 	if len(body) > analytics.CaptureBytesMax {
 		return respondError(ctx, http.StatusRequestEntityTooLarge, "snapshot is too large")
 	}
-	forwarded := client.WithForward(ctx.Request().Context(), forwardContext(ctx))
-	forwarded = client.WithContentType(forwarded, ctx.Request().Header.Get(echo.HeaderContentType))
-	if err := client.Post(forwarded, "analytics/capture"+passthroughQuery(ctx), body, nil); err != nil {
-		ctx.Logger().Errorf("PostAnalyticsCapture: %v", err)
+	if !json.Valid(body) {
+		return respondError(ctx, http.StatusBadRequest, "snapshot must be json")
 	}
+	anonymousID := analytics.AnonymousID(ctx)
+	if !analyticsGranted(ctx, anonymousID) {
+		return ctx.NoContent(http.StatusNoContent)
+	}
+	analytics.Post(ctx.Request().Context(), anonymousID, "", forwardedUser(ctx), ctx.Request().UserAgent(), []shared.AnalyticsEventInput{{Type: "capture", Path: path, Payload: body}})
 	return ctx.NoContent(http.StatusNoContent)
-}
-
-func GetAnalyticsSummary(ctx echo.Context) error {
-	var item shared.AnalyticsSummary
-	forwarded := client.WithForward(ctx.Request().Context(), forwardContext(ctx))
-	if err := client.Get(forwarded, "analytics/summary"+passthroughQuery(ctx), &item); err != nil {
-		ctx.Logger().Errorf("GetAnalyticsSummary: %v", err)
-		return respondError(ctx, http.StatusBadGateway, "Analytics service unavailable")
-	}
-	return respondJSON(ctx, http.StatusOK, item, 1)
-}
-
-func GetAnalyticsCapture(ctx echo.Context) error {
-	var item shared.AnalyticsCapture
-	forwarded := client.WithForward(ctx.Request().Context(), forwardContext(ctx))
-	if err := client.Get(forwarded, "analytics/capture"+passthroughQuery(ctx), &item); err != nil {
-		ctx.Logger().Errorf("GetAnalyticsCapture: %v", err)
-		return respondError(ctx, http.StatusBadGateway, "Analytics service unavailable")
-	}
-	return respondJSON(ctx, http.StatusOK, item, 1)
-}
-
-func GetAnalyticsHeat(ctx echo.Context) error {
-	items := make([]shared.AnalyticsHeatPoint, 0)
-	forwarded := client.WithForward(ctx.Request().Context(), forwardContext(ctx))
-	if err := client.Get(forwarded, "analytics/heat"+passthroughQuery(ctx), &items); err != nil {
-		ctx.Logger().Errorf("GetAnalyticsHeat: %v", err)
-		return respondError(ctx, http.StatusBadGateway, "Analytics service unavailable")
-	}
-	return respondJSON(ctx, http.StatusOK, items, len(items))
 }

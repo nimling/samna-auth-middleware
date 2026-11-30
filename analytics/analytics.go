@@ -4,22 +4,14 @@ import (
 	"context"
 	"errors"
 	"sync"
-	"time"
 
-	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/gommon/log"
 	"github.com/nimling/samna-auth-middleware/v2/shared"
 )
 
 const (
-	jobBuffer       = 4096
 	CaptureBytesMax = 8 << 20
-	CaptureMaxAge   = "7 days"
-	foldInterval    = time.Hour
-	foldLead        = time.Minute
-	foldLockKey     = "claimius.analytics_fold"
-	drainTimeout    = 10 * time.Second
 )
 
 var (
@@ -27,19 +19,10 @@ var (
 	ErrStarted    = errors.New("analytics already started")
 )
 
-type job struct {
-	appID      uuid.UUID
-	sessionKey string
-	events     []shared.AnalyticsEventInput
-}
-
 type runner struct {
 	db     *shared.DB
 	logger echo.Logger
-	jobs   chan job
 	done   chan struct{}
-	mu     sync.Mutex
-	closed bool
 }
 
 var (
@@ -59,21 +42,10 @@ func Init(ctx context.Context, db *shared.DB) error {
 	r := &runner{
 		db:     db,
 		logger: db.Logger,
-		jobs:   make(chan job, jobBuffer),
 		done:   make(chan struct{}),
 	}
-	var wg sync.WaitGroup
-	wg.Add(2)
 	go func() {
-		defer wg.Done()
-		r.writeLoop(ctx)
-	}()
-	go func() {
-		defer wg.Done()
-		shared.LeadSync(ctx, db, foldLockKey, foldLead, r.foldLoop)
-	}()
-	go func() {
-		wg.Wait()
+		<-ctx.Done()
 		r.logger.Info("analytics runner stopped")
 		close(r.done)
 	}()

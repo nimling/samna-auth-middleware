@@ -998,43 +998,6 @@ type Consent struct {
 	UpdatedAt     time.Time       `bun:"sa_updated_at,default:now()" json:"updated_at"`
 }
 
-type AnalyticsSession struct {
-	bun.BaseModel `bun:"table:claimius.analytics_session"`
-
-	ID               uuid.UUID       `bun:"id,pk,default:gen_random_uuid()" json:"id"`
-	AppID            uuid.UUID       `bun:"app_id" json:"app_id"`
-	UserID           *uuid.UUID      `bun:"user_id" json:"user_id,omitempty"`
-	AnonymousID      string          `bun:"anonymous_id" json:"anonymous_id"`
-	SessionKey       string          `bun:"session_key" json:"session_key"`
-	EntryPath        *string         `bun:"entry_path" json:"entry_path,omitempty"`
-	Referrer         *string         `bun:"referrer" json:"referrer,omitempty"`
-	UserAgent        *string         `bun:"user_agent" json:"user_agent,omitempty"`
-	IP               *string         `bun:"ip" json:"ip,omitempty"`
-	Language         *string         `bun:"language" json:"language,omitempty"`
-	Timezone         *string         `bun:"timezone" json:"timezone,omitempty"`
-	Platform         *string         `bun:"platform" json:"platform,omitempty"`
-	ScreenWidth      *int            `bun:"screen_width" json:"screen_width,omitempty"`
-	ScreenHeight     *int            `bun:"screen_height" json:"screen_height,omitempty"`
-	DevicePixelRatio *float32        `bun:"device_pixel_ratio" json:"device_pixel_ratio,omitempty"`
-	Context          json.RawMessage `bun:"context,type:jsonb,default:'{}'" json:"context"`
-	StartedAt        time.Time       `bun:"started_at,default:now()" json:"started_at"`
-	LastSeenAt       time.Time       `bun:"last_seen_at,default:now()" json:"last_seen_at"`
-}
-
-type AnalyticsEvent struct {
-	bun.BaseModel `bun:"table:claimius.analytics_event"`
-
-	ID         uuid.UUID       `bun:"id,pk,default:gen_random_uuid()" json:"id"`
-	AppID      uuid.UUID       `bun:"app_id" json:"app_id"`
-	SessionID  uuid.UUID       `bun:"session_id" json:"session_id"`
-	UserID     *uuid.UUID      `bun:"user_id" json:"user_id,omitempty"`
-	Type       string          `bun:"type" json:"type"`
-	Path       string          `bun:"path" json:"path"`
-	Payload    json.RawMessage `bun:"payload,type:jsonb,default:'{}'" json:"payload"`
-	OccurredAt time.Time       `bun:"occurred_at" json:"occurred_at"`
-	ReceivedAt time.Time       `bun:"received_at,default:now()" json:"received_at"`
-}
-
 type ConsentCategories struct {
 	Necessary   bool `json:"necessary"`
 	Preferences bool `json:"preferences"`
@@ -1070,61 +1033,6 @@ type AnalyticsBatch struct {
 	SessionKey  string                `json:"session_key" validate:"required"`
 	Context     json.RawMessage       `json:"context"`
 	Events      []AnalyticsEventInput `json:"events"`
-}
-
-type AnalyticsApp struct {
-	ID       uuid.UUID  `bun:"id" json:"id"`
-	Slug     string     `bun:"slug" json:"slug"`
-	Name     string     `bun:"name" json:"name"`
-	AppImage *string    `bun:"app_image" json:"app_image,omitempty"`
-	Origin   *string    `bun:"origin" json:"origin,omitempty"`
-	Sessions int64      `bun:"sessions" json:"sessions"`
-	Events   int64      `bun:"events" json:"events"`
-	Visitors int64      `bun:"visitors" json:"visitors"`
-	LastSeen *time.Time `bun:"last_seen" json:"last_seen,omitempty"`
-}
-
-type AnalyticsCapture struct {
-	bun.BaseModel `bun:"table:claimius.analytics_capture"`
-
-	ID          uuid.UUID       `bun:"id,pk,default:gen_random_uuid()" json:"id"`
-	AppID       uuid.UUID       `bun:"app_id" json:"app_id"`
-	Path        string          `bun:"path" json:"path"`
-	ContentType string          `bun:"content_type" json:"content_type"`
-	Body        json.RawMessage `bun:"body" json:"body"`
-	CapturedAt  time.Time       `bun:"captured_at,default:now()" json:"captured_at"`
-}
-
-type AnalyticsActor struct {
-	ID          string     `json:"id"`
-	UserID      *string    `json:"user_id,omitempty"`
-	AnonymousID string     `json:"anonymous_id"`
-	IP          *string    `json:"ip,omitempty"`
-	UserAgent   *string    `json:"user_agent,omitempty"`
-	Sessions    int64      `json:"sessions"`
-	Events      int64      `json:"events"`
-	LastSeen    *time.Time `json:"last_seen,omitempty"`
-	Path        *string    `json:"path,omitempty"`
-}
-
-type AnalyticsPath struct {
-	Path          string `json:"path"`
-	Events        int64  `json:"events"`
-	Sessions      int64  `json:"sessions"`
-	ViewportWidth *int   `json:"viewport_width,omitempty"`
-}
-
-type AnalyticsSummary struct {
-	Actors []AnalyticsActor `json:"actors"`
-	Paths  []AnalyticsPath  `json:"paths"`
-	Types  []string         `json:"types"`
-}
-
-type AnalyticsHeatPoint struct {
-	X        int   `bun:"x" json:"x"`
-	Y        int   `bun:"y" json:"y"`
-	Weight   int64 `bun:"weight" json:"weight"`
-	Sessions int64 `bun:"sessions" json:"sessions"`
 }
 
 type SyncEvent struct {

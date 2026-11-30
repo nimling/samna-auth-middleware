@@ -748,23 +748,10 @@ pub fn register_status(router: Router) -> Router {
 }
 
 pub fn register_capture(router: Router) -> Router {
-    router
-        .route(
-            "/analytics/consent",
-            get(h::get_consent).post(h::post_consent),
-        )
-        .route("/analytics", post(h::post_analytics))
-        .route("/analytics/capture", post(h::post_analytics_capture))
-}
-
-pub fn register_capture_read(router: Router) -> Router {
-    router
-        .route("/analytics/app", get(h::get_analytics_apps))
-        .route("/analytics/event", get(h::get_analytics_events))
-        .route("/analytics/session", get(h::get_analytics_sessions))
-        .route("/analytics/capture", get(h::get_analytics_capture))
-        .route("/analytics/heat", get(h::get_analytics_heat))
-        .route("/analytics/summary", get(h::get_analytics_summary))
+    router.route(
+        "/analytics/consent",
+        get(h::get_consent).post(h::post_consent),
+    )
 }
 
 pub fn register_cli(router: Router) -> Router {

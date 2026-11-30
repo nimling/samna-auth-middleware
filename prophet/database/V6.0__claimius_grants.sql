@@ -116,19 +116,3 @@ GRANT SELECT, INSERT, UPDATE ON claimius.consent TO claimius_writer;
 
 GRANT SELECT ON claimius.consent TO claimius_reader;
 
-GRANT SELECT, INSERT, UPDATE ON claimius.analytics_session TO claimius_writer;
-
-GRANT SELECT ON claimius.analytics_session TO claimius_reader;
-
-GRANT SELECT, INSERT ON claimius.analytics_event TO claimius_writer;
-
-GRANT SELECT ON claimius.analytics_event TO claimius_reader;
-
-GRANT SELECT, INSERT, UPDATE ON claimius.analytics_capture TO claimius_writer;
-
-GRANT SELECT ON claimius.analytics_capture TO claimius_reader;
-
-GRANT SELECT, INSERT, UPDATE, DELETE ON claimius.analytics_heat TO claimius_writer;
-
-GRANT SELECT ON claimius.analytics_heat TO claimius_reader;
-
