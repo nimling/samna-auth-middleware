@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/nimling/nimtel"
+	"github.com/uptrace/bun"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/log/global"
@@ -77,28 +78,40 @@ func getOrganization(ctx context.Context, db *shared.DB, appOwnerID uuid.UUID, u
 	if db == nil {
 		return uuid.Nil, uuid.Nil
 	}
-	var roots []shared.Organization
+	ids := []uuid.UUID{}
+	if appOwnerID != uuid.Nil {
+		ids = append(ids, appOwnerID)
+	}
+	rootIDs := map[uuid.UUID]bool{}
 	if userID != nil && *userID != uuid.Nil {
-		if orgs, err := db.GetOrganizations(ctx, *userID, shared.ACCESS_READ, nil, 0); err == nil {
-			seen := map[uuid.UUID]bool{}
-			ids := []uuid.UUID{}
-			for _, o := range orgs {
-				if !seen[o.RootID] {
-					seen[o.RootID] = true
-					ids = append(ids, o.RootID)
-				}
-			}
-			if len(ids) > 0 {
-				if found, err := db.GetOrganizationsMany(ctx, ids, nil, nil); err == nil {
-					roots = found
-				}
+		orgs, err := db.GetOrganizations(ctx, *userID, shared.ACCESS_READ, nil, 0)
+		if err != nil {
+			db.Logger.Errorf("analytics owner: organizations of user %s: %v", *userID, err)
+			return uuid.Nil, uuid.Nil
+		}
+		for _, o := range orgs {
+			if !rootIDs[o.RootID] {
+				rootIDs[o.RootID] = true
+				ids = append(ids, o.RootID)
 			}
 		}
 	}
+	if len(ids) == 0 {
+		return uuid.Nil, uuid.Nil
+	}
+	found := []shared.Organization{}
+	if err := db.NewSelect().Model(&found).ExcludeColumn("sa_deleted_at").Where("organization.id IN (?)", bun.In(ids)).Where("organization.sa_deleted_at IS NULL").Scan(ctx); err != nil {
+		db.Logger.Errorf("analytics owner: organizations by id: %v", err)
+		return uuid.Nil, uuid.Nil
+	}
+	var roots []shared.Organization
 	var appOwner *shared.Organization
-	if appOwnerID != uuid.Nil {
-		if found, err := db.GetOrganizationsMany(ctx, []uuid.UUID{appOwnerID}, nil, nil); err == nil && len(found) == 1 {
-			appOwner = &found[0]
+	for i := range found {
+		if rootIDs[found[i].ID] {
+			roots = append(roots, found[i])
+		}
+		if found[i].ID == appOwnerID {
+			appOwner = &found[i]
 		}
 	}
 	return getOwner(roots, appOwner)
