@@ -6380,7 +6380,7 @@ CREATE OR REPLACE FUNCTION claimius.analytics_enabled(p_app_id UUID)
         FROM claimius.user_claim uc
             JOIN claimius.claim c ON c.id = uc.claim_id
             JOIN claimius.claim_object co ON co.claim_id = uc.claim_id
-        WHERE c.app_id = p_app_id
+        WHERE claimius.app_has_object(p_app_id, 'claimius.organization', c.sa_owner_id)
           AND uc.sa_deleted_at IS NULL
           AND c.sa_deleted_at IS NULL
           AND co.sa_deleted_at IS NULL
@@ -6392,7 +6392,7 @@ CREATE OR REPLACE FUNCTION claimius.analytics_enabled(p_app_id UUID)
     );
 $$ LANGUAGE sql STABLE;
 
-COMMENT ON FUNCTION claimius.analytics_enabled(UUID) IS 'True when the app holds a live object-less grant carrying the analytics scope. A NULL claim_object access inherits the claim mask.';
+COMMENT ON FUNCTION claimius.analytics_enabled(UUID) IS 'True when a claim owned by an organization linked to the app holds a live object-less grant carrying the analytics scope. A NULL claim_object access inherits the claim mask.';
 
 GRANT EXECUTE ON FUNCTION claimius.analytics_enabled(UUID)
     TO claimius_writer, claimius_reader;
