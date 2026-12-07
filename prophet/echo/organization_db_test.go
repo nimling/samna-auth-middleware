@@ -5,6 +5,7 @@ package echo_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -33,7 +34,7 @@ func postRoutedOrganization(t *testing.T, appID uuid.UUID, routed *shared.Organi
 	return rec
 }
 
-func TestPostOrganizationRefusesARootFromADisciple(t *testing.T) {
+func TestPostOrganizationTakesARootFromADiscipleAndLinksItToTheApp(t *testing.T) {
 	appID, claimID := getGrantFixture(t)
 	ctx := context.Background()
 	var actor uuid.UUID
@@ -49,15 +50,40 @@ func TestPostOrganizationRefusesARootFromADisciple(t *testing.T) {
 		RootID:    rootID,
 		CreatedBy: actor,
 	})
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("post root: want 403, got %d %s", rec.Code, rec.Body.String())
+	var answer struct {
+		Data struct {
+			ID        uuid.UUID `json:"id"`
+			OwnerID   uuid.UUID `json:"owner_id"`
+			RootID    uuid.UUID `json:"root_id"`
+			CreatedBy uuid.UUID `json:"created_by"`
+		} `json:"data"`
 	}
-	var stored int
-	if err := psdb.Instance().NewRaw(`SELECT count(*) FROM claimius.organization WHERE id = ?`, rootID).Scan(ctx, &stored); err != nil {
+	if err := json.Unmarshal(rec.Body.Bytes(), &answer); err != nil || rec.Code != http.StatusCreated {
+		t.Fatalf("post root: want 201 with a body, got %d %s", rec.Code, rec.Body.String())
+	}
+	if answer.Data.ID != rootID || answer.Data.OwnerID != rootID || answer.Data.RootID != rootID || answer.Data.CreatedBy != actor {
+		t.Fatalf("post root: the answer must be the root %s stamped with %s, got %s", rootID, actor, rec.Body.String())
+	}
+	var stored struct {
+		OwnerID   uuid.UUID `bun:"sa_owner_id"`
+		RootID    uuid.UUID `bun:"sa_root_id"`
+		CreatedBy uuid.UUID `bun:"sa_created_by"`
+		Linked    bool      `bun:"linked"`
+		Events    int       `bun:"events"`
+	}
+	if err := psdb.Instance().NewRaw(`
+		SELECT o.sa_owner_id, o.sa_root_id, o.sa_created_by,
+		       claimius.app_has_object(?, 'claimius.organization', o.id) AS linked,
+		       (SELECT count(*) FROM claimius.sync_event e
+		        WHERE e.app_id = ? AND e.event_type = 'claimius.organization' AND e.operation = 'upsert' AND e.payload ->> 'id' = o.id::text) AS events
+		FROM claimius.organization o WHERE o.id = ? AND o.sa_deleted_at IS NULL`, appID, appID, rootID).Scan(ctx, &stored); err != nil {
 		t.Fatalf("read root: %v", err)
 	}
-	if stored != 0 {
-		t.Fatalf("post root: the root %s must not be stored", rootID)
+	if stored.OwnerID != rootID || stored.RootID != rootID || stored.CreatedBy != actor {
+		t.Fatalf("post root: the root %s must be stored self owned and stamped with %s, got %+v", rootID, actor, stored)
+	}
+	if !stored.Linked || stored.Events == 0 {
+		t.Fatalf("post root: the root %s must be linked to the app and on its feed, got %+v", rootID, stored)
 	}
 }
 

@@ -170,8 +170,16 @@ func getOrganization(ctx echo.Context, orgID, appID uuid.UUID) (*Organization, e
 }
 
 func postOrganization(ctx echo.Context, org Organization, appID uuid.UUID) (*Organization, error) {
+	var created Organization
 	if org.OwnerID == nil || *org.OwnerID == org.ID {
-		return nil, errorsx.ErrForbidden
+		if err := sdb.Instance().NewRaw(
+			"SELECT o.* FROM jsonb_populate_record(NULL::claimius.organization, claimius.upsert_root_organization(p_app_id => ?, p_name => ?, p_actor_user_claim_id => ?, p_description => ?, p_id => ?, p_external_id => ?, p_kind => ?) -> 'organization') o",
+			appID, org.Name, org.CreatedBy, org.Description, org.ID, org.ExternalID, org.Kind,
+		).Scan(ctx.Request().Context(), &created); err != nil {
+			ctx.Logger().Errorf("postOrganization root: %v", err)
+			return nil, errorsx.ErrDbUnexpected
+		}
+		return &created, nil
 	}
 	var held bool
 	if err := sdb.Instance().NewRaw(
@@ -188,7 +196,6 @@ func postOrganization(ctx echo.Context, org Organization, appID uuid.UUID) (*Org
 		return nil, errorsx.ErrForbidden
 	}
 
-	var created Organization
 	if _, err := sdb.Instance().NewInsert().
 		Model(&org).
 		Returning("*").
