@@ -148,23 +148,31 @@ func PutClient(ctx echo.Context) error {
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
 	}
 
+	columns := make([]string, 0, 4)
 	if patch.HasKey("name") {
 		client.Name = patch.Name
+		columns = append(columns, "name")
 	}
 	if patch.HasKey("description") {
 		client.Description = patch.Description
+		columns = append(columns, "description")
 	}
 	if patch.HasKey("expires_at") {
 		client.ExpiresAt = patch.ExpiresAt
+		columns = append(columns, "expires_at")
 	}
-	if patch.HasKey("status") {
+	if patch.HasKey("status") && patch.Status != "" {
 		client.Status = patch.Status
+		columns = append(columns, "status")
+	}
+	if len(columns) == 0 {
+		return respond.JSON(ctx, http.StatusOK, client, 1)
 	}
 
 	err = sdb.Instance().NewUpdate().
 		Model(&client).
+		Column(columns...).
 		Where("sa_deleted_at IS NULL").
-		OmitZero().
 		Where("id = ?", clientID).
 		Where("app_id = ?", appID).
 		Returning("*").
