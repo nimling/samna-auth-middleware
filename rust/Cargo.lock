@@ -2215,7 +2215,7 @@ dependencies = [
 
 [[package]]
 name = "samna-auth-middleware"
-version = "2.0.0-alpha0156"
+version = "2.0.0-alpha0157"
 dependencies = [
  "aes-gcm",
  "axum",
