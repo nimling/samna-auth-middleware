@@ -223,7 +223,8 @@ impl Write for SamnaSecret {
         async move {
             let body = BodySecret {
                 key: Some(self.key.clone()),
-                value: Some(self.value.clone()),
+                value: (self.body.has_key("value") || !self.value.is_empty())
+                    .then(|| self.value.clone()),
                 owner_id: Some(self.owner_id),
                 expires_at: self.expires_at,
             };

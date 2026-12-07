@@ -13,10 +13,12 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/labstack/echo/v4"
 	"github.com/nimling/samna-auth-middleware/v2/client"
 	sdb "github.com/nimling/samna-auth-middleware/v2/shared"
 )
@@ -197,5 +199,82 @@ func TestResolveFetchesTheSeedAgainWhenItChanged(t *testing.T) {
 	}
 	if calls.Load() != 2 {
 		t.Fatalf("expected one refetch, got %d fetches", calls.Load())
+	}
+}
+
+func TestUpdateSecretWritesTheValueOnlyWhenSent(t *testing.T) {
+	t.Setenv("SAUTH_DEBUG_PRIVATE_SEED", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+	t.Setenv("SAUTH_APP_SLUG", "debug-disciple")
+	t.Setenv("SAUTH_DEBUG_USER_ID", userA.String())
+	db := database(t)
+	ctx := context.Background()
+	ac, err := db.MutationAccess(ctx, userA, orgRoot, sdb.OBJECT_TYPE_ORGANIZATION, sdb.ACCESS_WRITE)
+	if err != nil {
+		t.Fatalf("access: %v", err)
+	}
+	secret := sdb.SamnaSecret{Key: "gotest_sent_" + uuid.NewString(), Value: "plain", OwnerID: orgRoot}
+	if err := db.NewInsert().Model(&secret).Access(ac).Scan(ctx, &secret); err != nil {
+		t.Fatalf("insert secret: %v", err)
+	}
+	update := func(method, body string) *sdb.SamnaSecret {
+		t.Helper()
+		req := httptest.NewRequest(method, "/secret/"+secret.ID.String(), strings.NewReader(body))
+		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+		bound := &sdb.SamnaSecret{}
+		if err := bound.Bind(echo.New().NewContext(req, httptest.NewRecorder())); err != nil {
+			t.Fatalf("bind %s: %v", body, err)
+		}
+		bound.ID = secret.ID
+		if err := db.NewUpdate().Model(bound).Access(ac).OmitZero().Returning("*").Scan(ctx, bound); err != nil {
+			t.Fatalf("update %s: %v", body, err)
+		}
+		return bound
+	}
+	resolve := func(stored *sdb.SamnaSecret) string {
+		t.Helper()
+		plain, err := stored.Resolve(ctx, db, userA)
+		if err != nil {
+			t.Fatalf("resolve: %v", err)
+		}
+		return plain
+	}
+
+	key := "gotest_renamed_" + uuid.NewString()
+	renamed := update(http.MethodPatch, `{"key":"`+key+`"}`)
+	if renamed.Key != key {
+		t.Fatalf("an update of the key must store it, got %q", renamed.Key)
+	}
+	if plain := resolve(renamed); plain != "plain" {
+		t.Fatalf("an update of only the key must leave the value, got %q", plain)
+	}
+
+	expiring := update(http.MethodPatch, `{"expires_at":"2999-01-01T00:00:00Z"}`)
+	if expiring.ExpiresAt == nil || expiring.ExpiresAt.Year() != 2999 || expiring.Key != key {
+		t.Fatalf("an update of only expires_at must store it and keep the key, got %+v", expiring)
+	}
+	if plain := resolve(expiring); plain != "plain" {
+		t.Fatalf("an update of only expires_at must leave the value, got %q", plain)
+	}
+
+	if plain := resolve(update(http.MethodPatch, `{"value":"patched"}`)); plain != "patched" {
+		t.Fatalf("a patch that sends a value must store it, got %q", plain)
+	}
+	if plain := resolve(update(http.MethodPut, `{"key":"`+key+`","value":"replaced"}`)); plain != "replaced" {
+		t.Fatalf("a put that sends a value must store it, got %q", plain)
+	}
+
+	unbound := sdb.SamnaSecret{ID: secret.ID, ExpiresAt: expiring.ExpiresAt}
+	if err := db.NewUpdate().Model(&unbound).Access(ac).Scan(ctx, &unbound); err != nil {
+		t.Fatalf("update without a value: %v", err)
+	}
+	if plain := resolve(&unbound); plain != "replaced" {
+		t.Fatalf("a model that carries no value must leave the stored one, got %q", plain)
+	}
+	unbound = sdb.SamnaSecret{ID: secret.ID, Value: "set"}
+	if err := db.NewUpdate().Model(&unbound).Access(ac).Scan(ctx, &unbound); err != nil {
+		t.Fatalf("update with a value: %v", err)
+	}
+	if plain := resolve(&unbound); plain != "set" {
+		t.Fatalf("a model that carries a value must store it, got %q", plain)
 	}
 }
