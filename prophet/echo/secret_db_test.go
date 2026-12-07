@@ -53,7 +53,17 @@ func postSamSecret(t *testing.T, server *httptest.Server, app peerApp, body secr
 	return resp.StatusCode, answer.Data
 }
 
-func TestPostSecretBindsTheSecretOfTheAppToItsCreatorsClaim(t *testing.T) {
+type secretActors struct {
+	App      peerApp
+	Server   *httptest.Server
+	Owners   uuid.UUID
+	Grant    uuid.UUID
+	Creator  uuid.UUID
+	Outsider uuid.UUID
+}
+
+func postSecretActors(t *testing.T) secretActors {
+	t.Helper()
 	getGrantFixture(t)
 	ctx := context.Background()
 	prophet := psdb.Instance()
@@ -85,6 +95,14 @@ func TestPostSecretBindsTheSecretOfTheAppToItsCreatorsClaim(t *testing.T) {
 	if _, err := prophet.ExecContext(ctx, `SELECT claimius.upsert_app_user(p_user_id => ?, p_app_id => ?, p_first_name => 'Secret outsider')`, outsider, app.ID); err != nil {
 		t.Fatalf("outsider: %v", err)
 	}
+	return secretActors{App: app, Server: server, Owners: owners, Grant: grant, Creator: creator, Outsider: outsider}
+}
+
+func TestPostSecretBindsTheSecretOfTheAppToItsCreatorsClaim(t *testing.T) {
+	actors := postSecretActors(t)
+	ctx := context.Background()
+	prophet := psdb.Instance()
+	app, server, owners, grant, creator, outsider := actors.App, actors.Server, actors.Owners, actors.Grant, actors.Creator, actors.Outsider
 
 	status, created := postSamSecret(t, server, app, secretBody{Key: "gotest_secret_" + uuid.NewString()[:8], Value: "s3cret", OwnerID: app.Org, CreatedBy: grant})
 	if status != http.StatusCreated {
@@ -128,5 +146,82 @@ func TestPostSecretBindsTheSecretOfTheAppToItsCreatorsClaim(t *testing.T) {
 	if _, err := prophet.ExecContext(ctx, `SELECT claimius.insert_secret(?, ?, 'cipher', NULL, ?, ?)`,
 		app.ID, "gotest_stray_"+uuid.NewString()[:8], unlinked, grant); err == nil || !strings.Contains(err.Error(), "owner_id invalid") {
 		t.Fatalf("a secret owned by an organization not linked to the app must be refused with owner_id invalid, got %v", err)
+	}
+}
+
+func patchSamSecret(t *testing.T, server *httptest.Server, app peerApp, secretID uuid.UUID, body string) pecho.SamnaSecret {
+	t.Helper()
+	req, _ := http.NewRequest(http.MethodPatch, server.URL+"/sam/secret/"+secretID.String(), strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("SAuth-App-Slug", app.Slug)
+	req.Header.Set("SAuth-App-Secret", app.Secret)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("patch /sam/secret %s: %v", body, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("patch /sam/secret %s must answer 200, got %d", body, resp.StatusCode)
+	}
+	var answer secretEnvelope
+	if err := json.NewDecoder(resp.Body).Decode(&answer); err != nil {
+		t.Fatalf("decode /sam/secret %s: %v", body, err)
+	}
+	var stored pecho.SamnaSecret
+	if err := psdb.Instance().NewRaw(`SELECT key, expires_at FROM claimius.samna_secret WHERE id = ? AND sa_deleted_at IS NULL`, secretID).
+		Scan(context.Background(), &stored.Key, &stored.ExpiresAt); err != nil {
+		t.Fatalf("read secret after %s: %v", body, err)
+	}
+	if (stored.ExpiresAt == nil) != (answer.Data.ExpiresAt == nil) {
+		t.Fatalf("the answer to %s must carry the stored expiry, answered %v, stored %v", body, answer.Data.ExpiresAt, stored.ExpiresAt)
+	}
+	return stored
+}
+
+func TestPutSecretClearsExpiresAtOnlyWhenSentNull(t *testing.T) {
+	actors := postSecretActors(t)
+	ctx := context.Background()
+	status, created := postSamSecret(t, actors.Server, actors.App, secretBody{Key: "gotest_expiry_" + uuid.NewString()[:8], Value: "s3cret", OwnerID: actors.App.Org, CreatedBy: actors.Grant})
+	if status != http.StatusCreated {
+		t.Fatalf("post secret: %d", status)
+	}
+
+	if set := patchSamSecret(t, actors.Server, actors.App, created.ID, `{"expires_at":"2999-01-01T00:00:00Z"}`); set.ExpiresAt == nil || set.ExpiresAt.Year() != 2999 {
+		t.Fatalf("an update that sets expires_at must store it, got %v", set.ExpiresAt)
+	}
+	key := "gotest_expiry_" + uuid.NewString()[:8]
+	if kept := patchSamSecret(t, actors.Server, actors.App, created.ID, `{"key":"`+key+`"}`); kept.ExpiresAt == nil || kept.ExpiresAt.Year() != 2999 || kept.Key != key {
+		t.Fatalf("an update that does not name expires_at must leave it, got %+v", kept)
+	}
+	cleared := patchSamSecret(t, actors.Server, actors.App, created.ID, `{"expires_at":null}`)
+	if cleared.ExpiresAt != nil {
+		t.Fatalf("an update that names expires_at as null must clear it, got %v", cleared.ExpiresAt)
+	}
+	if cleared.Key != key {
+		t.Fatalf("clearing expires_at must leave the key, got %q", cleared.Key)
+	}
+	secret := &shared.SamnaSecret{ID: created.ID}
+	if plain, err := secret.Resolve(ctx, psdb.Instance(), actors.Creator); err != nil || plain != "s3cret" {
+		t.Fatalf("an update that sends no value must leave the stored value, got %q, %v", plain, err)
+	}
+}
+
+func TestResolveRefusesAStoredExpiryOnTheProphet(t *testing.T) {
+	actors := postSecretActors(t)
+	ctx := context.Background()
+	prophet := psdb.Instance()
+	status, created := postSamSecret(t, actors.Server, actors.App, secretBody{Key: "gotest_expiry_" + uuid.NewString()[:8], Value: "s3cret", OwnerID: actors.App.Org, CreatedBy: actors.Grant})
+	if status != http.StatusCreated {
+		t.Fatalf("post secret: %d", status)
+	}
+	held := &shared.SamnaSecret{ID: created.ID}
+
+	patchSamSecret(t, actors.Server, actors.App, created.ID, `{"expires_at":"2999-01-01T00:00:00Z"}`)
+	if plain, err := held.Resolve(ctx, prophet, actors.Creator); err != nil || plain != "s3cret" {
+		t.Fatalf("a secret whose stored expiry is ahead must open, got %q, %v", plain, err)
+	}
+	patchSamSecret(t, actors.Server, actors.App, created.ID, `{"expires_at":"2000-01-01T00:00:00Z"}`)
+	if plain, err := held.Resolve(ctx, prophet, actors.Creator); !errors.Is(err, shared.ErrSecretExpired) {
+		t.Fatalf("a secret whose stored expiry has passed must be refused whatever the copy in hand carries, got %q, %v", plain, err)
 	}
 }

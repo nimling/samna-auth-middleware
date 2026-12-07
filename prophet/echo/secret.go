@@ -94,8 +94,10 @@ func PutSecret(ctx echo.Context) error {
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
 	}
 
+	columns := make([]string, 0, 3)
 	if patch.HasKey("key") {
 		existing.Key = patch.Key
+		columns = append(columns, "key")
 	}
 	if patch.HasKey("value") {
 		encrypted, encErr := utils.AesEncrypt(patch.Value, masterKey.Seed)
@@ -104,12 +106,17 @@ func PutSecret(ctx echo.Context) error {
 			return respond.Error(ctx, http.StatusInternalServerError, "secret encryption failed")
 		}
 		existing.Value = hex.EncodeToString(encrypted)
+		columns = append(columns, "value")
 	}
 	if patch.HasKey("expires_at") {
 		existing.ExpiresAt = patch.ExpiresAt
+		columns = append(columns, "expires_at")
+	}
+	if len(columns) == 0 {
+		return respond.JSON(ctx, http.StatusOK, existing, 1)
 	}
 
-	if err := secretUpdate(ctx, existing, secretID, appID); err != nil {
+	if err := secretUpdate(ctx, existing, columns, secretID, appID); err != nil {
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), err.Error())
 	}
 	return respond.JSON(ctx, http.StatusOK, existing, 1)
@@ -179,13 +186,13 @@ func secretInsert(ctx echo.Context, secret *SamnaSecret) (*SamnaSecret, error) {
 	return secretSelect(ctx, secretID, secret.AppID)
 }
 
-func secretUpdate(ctx echo.Context, secret *SamnaSecret, secretID, appID uuid.UUID) error {
+func secretUpdate(ctx echo.Context, secret *SamnaSecret, columns []string, secretID, appID uuid.UUID) error {
 	res, err := sdb.Instance().NewUpdate().
 		Model(secret).
+		Column(columns...).
 		Where("sa_deleted_at IS NULL").
 		Where("id = ?", secretID).
 		Where("app_id = ?", appID).
-		OmitZero().
 		Returning("*").
 		Exec(ctx.Request().Context())
 	if err != nil {

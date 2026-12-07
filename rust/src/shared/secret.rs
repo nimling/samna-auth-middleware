@@ -6,6 +6,7 @@ use super::cipher::{aes_decrypt, aes_encrypt};
 use super::db::{Conn, Db};
 use super::error::{Error, Result};
 use super::models::*;
+use super::organization::patch_nulls;
 use super::query::{EndpointSpec, Write, stamp_access_claim};
 use crate::client::{self, Ctx};
 
@@ -81,6 +82,7 @@ impl Db {
         ac: Option<&AccessClaim>,
         secret_id: Uuid,
         body: BodySecret,
+        nulls: &[String],
     ) -> Result<SamnaSecret> {
         if ac.is_none() {
             return Err(Error::no_access());
@@ -101,14 +103,19 @@ impl Db {
         if body.expires_at.is_some() {
             secret.expires_at = body.expires_at;
         }
+        let excludes: Vec<String> = SamnaSecret::COLUMNS
+            .iter()
+            .filter(|(column, _)| nulls.contains(&format!("\"{column}\" = NULL")))
+            .map(|(column, _)| column.to_string())
+            .collect();
         let row = super::query::update_generic::<SamnaSecret>(
             &held,
             &secret,
             secret_id,
             &[],
-            &[],
+            &excludes,
             true,
-            &[],
+            nulls,
         )
         .await
         .map_err(|e| Error::other(format!("update secret: {e}")))?;
@@ -138,10 +145,16 @@ impl Db {
         s: &SamnaSecret,
         user_id: Uuid,
     ) -> Result<String> {
-        if let Some(expires) = s.expires_at
-            && expires <= Utc::now()
-        {
-            return Err(Error::SecretExpired);
+        match self.get_secret(ctx, s.id).await {
+            Ok(stored) => {
+                if let Some(expires) = stored.expires_at
+                    && expires <= Utc::now()
+                {
+                    return Err(Error::SecretExpired);
+                }
+            }
+            Err(e) if e.is_no_rows() => {}
+            Err(e) => return Err(e),
         }
         let value: Option<String> = self
             .query_scalar_opt::<String>(
@@ -228,7 +241,14 @@ impl Write for SamnaSecret {
                 owner_id: Some(self.owner_id),
                 expires_at: self.expires_at,
             };
-            db.update_secret(ctx, conn, ac, id, body).await.map(Some)
+            let mut null_fields = Vec::new();
+            if self.expires_at.is_none() {
+                null_fields.push("expires_at");
+            }
+            let nulls = patch_nulls(&self.body, SamnaSecret::COLUMNS, &null_fields);
+            db.update_secret(ctx, conn, ac, id, body, &nulls)
+                .await
+                .map(Some)
         }
     }
 

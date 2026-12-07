@@ -80,7 +80,7 @@ func (d *DB) insertSecret(ctx context.Context, conn bun.IConn, ac *AccessClaim, 
 	return &secret, nil
 }
 
-func (d *DB) updateSecret(ctx context.Context, conn bun.IConn, ac *AccessClaim, secretID uuid.UUID, body BodySecret) (*SamnaSecret, error) {
+func (d *DB) updateSecret(ctx context.Context, conn bun.IConn, ac *AccessClaim, secretID uuid.UUID, body BodySecret, nulls []string) (*SamnaSecret, error) {
 	if ac == nil {
 		return nil, ErrNoAccess
 	}
@@ -110,17 +110,20 @@ func (d *DB) updateSecret(ctx context.Context, conn bun.IConn, ac *AccessClaim, 
 	if body.ExpiresAt != nil {
 		secret.ExpiresAt = body.ExpiresAt
 	}
-	_, err = d.DB.NewUpdate().Conn(conn).
+	q := d.DB.NewUpdate().Conn(conn).
 		Model(secret).
 		Where("sa_deleted_at IS NULL").
 		Where("id = ?", secretID).
 		OmitZero().
-		Returning("*").
-		Exec(ctx, secret)
-	if err != nil {
+		Returning("*")
+	for _, column := range nulls {
+		q = q.ExcludeColumn(column).Set("? = NULL", bun.Ident(column))
+	}
+	updated := &SamnaSecret{}
+	if _, err = q.Exec(ctx, updated); err != nil {
 		return nil, fmt.Errorf("update secret: %w", err)
 	}
-	return secret, nil
+	return updated, nil
 }
 
 func (d *DB) deleteSecret(ctx context.Context, conn bun.IConn, ac *AccessClaim, secretID uuid.UUID) (*SamnaSecret, error) {
@@ -145,7 +148,11 @@ func (s *SamnaSecret) Resolve(ctx context.Context, d *DB, userID uuid.UUID) (str
 	if s == nil {
 		return "", fmt.Errorf("secret is nil")
 	}
-	if s.ExpiresAt != nil && !s.ExpiresAt.After(time.Now()) {
+	stored, err := d.GetSecret(ctx, s.ID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	if err == nil && stored.ExpiresAt != nil && !stored.ExpiresAt.After(time.Now()) {
 		return "", ErrSecretExpired
 	}
 	if d.Prophet {

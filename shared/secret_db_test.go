@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
@@ -276,5 +277,96 @@ func TestUpdateSecretWritesTheValueOnlyWhenSent(t *testing.T) {
 	}
 	if plain := resolve(&unbound); plain != "set" {
 		t.Fatalf("a model that carries a value must store it, got %q", plain)
+	}
+}
+
+func postDebugSecret(t *testing.T) (*sdb.DB, *sdb.AccessClaim, sdb.SamnaSecret) {
+	t.Helper()
+	t.Setenv("SAUTH_DEBUG_PRIVATE_SEED", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+	t.Setenv("SAUTH_APP_SLUG", "debug-disciple")
+	t.Setenv("SAUTH_DEBUG_USER_ID", userA.String())
+	db := database(t)
+	ctx := context.Background()
+	ac, err := db.MutationAccess(ctx, userA, orgRoot, sdb.OBJECT_TYPE_ORGANIZATION, sdb.ACCESS_WRITE)
+	if err != nil {
+		t.Fatalf("access: %v", err)
+	}
+	secret := sdb.SamnaSecret{Key: "gotest_expiry_" + uuid.NewString(), Value: "plain", OwnerID: orgRoot}
+	if err := db.NewInsert().Model(&secret).Access(ac).Scan(ctx, &secret); err != nil {
+		t.Fatalf("insert secret: %v", err)
+	}
+	return db, ac, secret
+}
+
+func TestUpdateSecretClearsExpiresAtOnlyWhenSentNull(t *testing.T) {
+	db, ac, secret := postDebugSecret(t)
+	ctx := context.Background()
+	update := func(body string) *sdb.SamnaSecret {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodPatch, "/secret/"+secret.ID.String(), strings.NewReader(body))
+		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+		bound := &sdb.SamnaSecret{}
+		if err := bound.Bind(echo.New().NewContext(req, httptest.NewRecorder())); err != nil {
+			t.Fatalf("bind %s: %v", body, err)
+		}
+		bound.ID = secret.ID
+		if err := db.NewUpdate().Model(bound).Access(ac).OmitZero().Returning("*").Scan(ctx, bound); err != nil {
+			t.Fatalf("update %s: %v", body, err)
+		}
+		stored, err := db.GetSecret(ctx, secret.ID)
+		if err != nil {
+			t.Fatalf("read secret after %s: %v", body, err)
+		}
+		if (stored.ExpiresAt == nil) != (bound.ExpiresAt == nil) {
+			t.Fatalf("the update of %s must answer the stored expiry, answered %v, stored %v", body, bound.ExpiresAt, stored.ExpiresAt)
+		}
+		return stored
+	}
+
+	if set := update(`{"expires_at":"2999-01-01T00:00:00Z"}`); set.ExpiresAt == nil || set.ExpiresAt.Year() != 2999 {
+		t.Fatalf("an update that sets expires_at must store it, got %v", set.ExpiresAt)
+	}
+	key := "gotest_expiry_" + uuid.NewString()
+	if kept := update(`{"key":"` + key + `"}`); kept.ExpiresAt == nil || kept.ExpiresAt.Year() != 2999 || kept.Key != key {
+		t.Fatalf("an update that does not name expires_at must leave it, got %+v", kept)
+	}
+	cleared := update(`{"expires_at":null}`)
+	if cleared.ExpiresAt != nil {
+		t.Fatalf("an update that names expires_at as null must clear it, got %v", cleared.ExpiresAt)
+	}
+	if cleared.Key != key || cleared.CreatedBy == nil || cleared.OwnerID != orgRoot {
+		t.Fatalf("clearing expires_at must leave every other column, got %+v", cleared)
+	}
+	if plain, err := cleared.Resolve(ctx, db, userA); err != nil || plain != "plain" {
+		t.Fatalf("clearing expires_at must leave the value, got %q, %v", plain, err)
+	}
+}
+
+func TestResolveRefusesAStoredExpiry(t *testing.T) {
+	db, ac, secret := postDebugSecret(t)
+	ctx := context.Background()
+	expire := func(at time.Time) {
+		t.Helper()
+		unbound := sdb.SamnaSecret{ID: secret.ID, ExpiresAt: &at}
+		if err := db.NewUpdate().Model(&unbound).Access(ac).Scan(ctx, &unbound); err != nil {
+			t.Fatalf("set expires_at %v: %v", at, err)
+		}
+	}
+	held := &sdb.SamnaSecret{ID: secret.ID}
+
+	expire(time.Now().Add(time.Hour))
+	if plain, err := held.Resolve(ctx, db, userA); err != nil || plain != "plain" {
+		t.Fatalf("a secret whose stored expiry is ahead must open, got %q, %v", plain, err)
+	}
+	expire(time.Now().Add(-time.Hour))
+	if plain, err := held.Resolve(ctx, db, userA); !errors.Is(err, sdb.ErrSecretExpired) {
+		t.Fatalf("a secret whose stored expiry has passed must be refused whatever the copy in hand carries, got %q, %v", plain, err)
+	}
+	stored, err := db.GetSecret(ctx, secret.ID)
+	if err != nil {
+		t.Fatalf("read secret: %v", err)
+	}
+	if _, err := stored.Resolve(ctx, db, userA); !errors.Is(err, sdb.ErrSecretExpired) {
+		t.Fatalf("an expired secret read from the store must be refused, got %v", err)
 	}
 }

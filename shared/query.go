@@ -975,7 +975,7 @@ func (q *UpdateQuery) execClaimius(ctx context.Context, dest ...any) (handled bo
 		if m.HasKey("value") || m.Value != "" {
 			body.Value = &m.Value
 		}
-		result, err := q.db.updateSecret(ctx, q.conn, q.accessClaim, q.recordID, body)
+		result, err := q.db.updateSecret(ctx, q.conn, q.accessClaim, q.recordID, body, m.PatchNulls())
 		if err != nil {
 			return true, err
 		}
