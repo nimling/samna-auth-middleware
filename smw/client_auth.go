@@ -32,6 +32,7 @@ func ClientAuthMiddleware() echo.MiddlewareFunc {
 		return func(ctx echo.Context) error {
 			if debugUserID != nil {
 				ctx.Set(UserIDKey, *debugUserID)
+				StampActor(ctx, *debugUserID)
 				if forwardErr := forwardUserToken(ctx); forwardErr != nil {
 					return respondAuthError(ctx, forwardErr)
 				}
@@ -75,6 +76,7 @@ func authenticateClient(ctx echo.Context, debugClients map[string]DebugClient) e
 			}
 			if clientID == dc.ClientID.String() && clientSecret == dc.ClientSecret {
 				ctx.Set(UserIDKey, dc.ClientID)
+				StampActor(ctx, dc.ClientID)
 				return nil
 			}
 		}
@@ -96,6 +98,7 @@ func authenticateClient(ctx echo.Context, debugClients map[string]DebugClient) e
 	}
 
 	ctx.Set(UserIDKey, samnaClient.ClientID)
+	StampActor(ctx, samnaClient.ClientID)
 	return nil
 }
 
@@ -130,6 +133,7 @@ func forwardUserToken(ctx echo.Context) error {
 		return ErrorUserTokenNotRecognized
 	}
 	ctx.Set(UserIDKey, user.UserID)
+	StampActor(ctx, user.UserID)
 	return nil
 }
 
@@ -150,6 +154,7 @@ func forwardUserExternal(ctx echo.Context) error {
 		return ErrorUserExternalNotRecognized
 	}
 	ctx.Set(UserIDKey, user.UserID)
+	StampActor(ctx, user.UserID)
 	return nil
 }
 

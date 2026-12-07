@@ -85,6 +85,8 @@ github.com/nimling/nimbody v1.0.0 h1:go1Orv/gAIYLmxAg8xDXWB19kH4y+u98CvMBg3CJlsU
 github.com/nimling/nimbody v1.0.0/go.mod h1:GaRn1Ju777p1uEJVc/xP7fQfvUlDmbBjgoTMCLyXJus=
 github.com/nimling/nimtel v1.0.0 h1:8Kelo7FNzV+aB86gKLsagUt9xzq8ysoh1Osli/1gWB0=
 github.com/nimling/nimtel v1.0.0/go.mod h1:PYkXZN1oB/0jc38WJjxdAzklt6a/zL67HSyzMGKe950=
+github.com/nimling/nimtel v1.0.1 h1:tEgVNxnpxcp/60Wlo9FOtvTTEvBJi526nIzQOo2nb0c=
+github.com/nimling/nimtel v1.0.1/go.mod h1:PYkXZN1oB/0jc38WJjxdAzklt6a/zL67HSyzMGKe950=
 github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c h1:+mdjkGKdHQG3305AYmdv1U2eRNDiU2ErMBj1gwrq8eQ=
 github.com/pkg/browser v0.0.0-20240102092130-5ac0b6a4141c/go.mod h1:7rwL4CYBLnjLxUqIJNnCWiEdr3bn6IUYi15bNlnbCCU=
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=

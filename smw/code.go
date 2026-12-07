@@ -247,6 +247,7 @@ func serveAnonymous(ctx echo.Context, value string, source codeSource, proceed e
 		return respondUnauthenticated(ctx)
 	}
 	ctx.Set(UserIDKey, userID)
+	StampActor(ctx, userID)
 	ctx.Set(AnonymousKey, analytics.AnonymousID(ctx))
 	res := ctx.Response()
 	res.Before(func() {

@@ -25,6 +25,7 @@ func UserAuthMiddleware(opts *UserAuthOptions) echo.MiddlewareFunc {
 			return func(ctx echo.Context) error {
 				proceed := next
 				ctx.Set(UserIDKey, *config.DebugUserID)
+				StampActor(ctx, *config.DebugUserID)
 				if forwardErr := forwardUserToken(ctx); forwardErr != nil {
 					return respondAuthError(ctx, forwardErr)
 				}

@@ -43,6 +43,7 @@ func authenticateCookie(ctx echo.Context, config *AuthMiddlewareConfig, keyFunc 
 		claimUser, vldErr := ValidateToken(ctx.Request(), value, config, keyFunc)
 		if vldErr == nil {
 			ctx.Set(UserIDKey, claimUser.ID)
+			StampActor(ctx, claimUser.ID)
 			ctx.Set(AccessTokenKey, value)
 			return nil
 		}
@@ -75,6 +76,7 @@ func authenticateCookie(ctx echo.Context, config *AuthMiddlewareConfig, keyFunc 
 	}
 
 	ctx.Set(UserIDKey, claims.ID)
+	StampActor(ctx, claims.ID)
 	ctx.Set(AccessTokenKey, tokens.AccessToken)
 	return nil
 }

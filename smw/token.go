@@ -28,6 +28,7 @@ func authenticateBearer(ctx echo.Context, config *AuthMiddlewareConfig, keyFunc 
 	}
 
 	ctx.Set(UserIDKey, claimUser.ID)
+	StampActor(ctx, claimUser.ID)
 	ctx.Set(AccessTokenKey, token)
 	return nil
 }

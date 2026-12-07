@@ -16,3 +16,8 @@ func StampOrganization(ctx echo.Context, rootID, ownerID uuid.UUID) {
 	req := ctx.Request()
 	ctx.SetRequest(req.WithContext(nimtel.Organization(req.Context(), rootID, ownerID)))
 }
+
+func StampActor(ctx echo.Context, actorID uuid.UUID) {
+	req := ctx.Request()
+	ctx.SetRequest(req.WithContext(nimtel.Actor(req.Context(), actorID)))
+}
