@@ -3299,7 +3299,7 @@ BEGIN
 
     SELECT * INTO v_row
     FROM claimius.organization
-    WHERE name = p_name
+    WHERE id = p_id
       AND sa_deleted_at IS NULL
       AND sa_owner_id = id
       AND claimius.app_has_object(p_app_id, 'claimius.organization', id)
@@ -3324,7 +3324,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-COMMENT ON FUNCTION claimius.upsert_root_organization(UUID, TEXT, UUID, TEXT, claimius.organization_type, UUID, TEXT, TEXT) IS 'Creates a new root organization with self referencing sa_owner_id and sa_root_id, linked to the app through app_object. Idempotent on (app, name). p_type is entity unless the platform path asks for customer; system is refused with SQLSTATE 22023.';
+COMMENT ON FUNCTION claimius.upsert_root_organization(UUID, TEXT, UUID, TEXT, claimius.organization_type, UUID, TEXT, TEXT) IS 'Creates a new root organization with self referencing sa_owner_id and sa_root_id, linked to the app through app_object. A call with p_id returns the live root of that id linked to the app when it exists; the name is never matched, so two roots may share a name. p_type is entity unless the platform path asks for customer; system is refused with SQLSTATE 22023.';
 
 GRANT EXECUTE ON FUNCTION claimius.upsert_root_organization(UUID, TEXT, UUID, TEXT, claimius.organization_type, UUID, TEXT, TEXT)
     TO claimius_writer, claimius_reader;

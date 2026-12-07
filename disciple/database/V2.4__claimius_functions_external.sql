@@ -3442,7 +3442,7 @@ BEGIN
     SELECT * INTO v_row
     FROM claimius.organization
     WHERE TRUE
-      AND name = p_name
+      AND id = p_id
       AND sa_deleted_at IS NULL
       AND sa_owner_id = id
     LIMIT 1;
@@ -3464,7 +3464,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-COMMENT ON FUNCTION claimius.upsert_root_organization(TEXT, UUID, TEXT, UUID, TEXT, TEXT) IS 'Creates a new root organization of type entity with self referencing sa_owner_id and sa_root_id. Idempotent on (name).';
+COMMENT ON FUNCTION claimius.upsert_root_organization(TEXT, UUID, TEXT, UUID, TEXT, TEXT) IS 'Creates a new root organization of type entity with self referencing sa_owner_id and sa_root_id. A call with p_id returns the live root of that id when it exists; the name is never matched, so two roots may share a name.';
 
 GRANT EXECUTE ON FUNCTION claimius.upsert_root_organization(TEXT, UUID, TEXT, UUID, TEXT, TEXT)
     TO claimius_disciple_client, claimius_reader;

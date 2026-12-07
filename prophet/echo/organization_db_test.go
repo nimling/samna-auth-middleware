@@ -87,6 +87,64 @@ func TestPostOrganizationTakesARootFromADiscipleAndLinksItToTheApp(t *testing.T)
 	}
 }
 
+func TestPostOrganizationTakesTwoRootsOfOneNameAndAnswersARepeatedIDWithItsRow(t *testing.T) {
+	appID, claimID := getGrantFixture(t)
+	ctx := context.Background()
+	var actor uuid.UUID
+	if err := psdb.Instance().NewRaw(`SELECT id FROM claimius.user_claim WHERE claim_id = ? AND user_id = ? AND sa_deleted_at IS NULL`, claimID, grantUser).
+		Scan(ctx, &actor); err != nil {
+		t.Fatalf("read grant: %v", err)
+	}
+	name := "Shared name " + uuid.NewString()
+	first, second := uuid.New(), uuid.New()
+	post := func(id uuid.UUID, description string) uuid.UUID {
+		rec := postRoutedOrganization(t, appID, &shared.Organization{
+			ID:          id,
+			Name:        name,
+			Description: &description,
+			OwnerID:     id,
+			RootID:      id,
+			CreatedBy:   actor,
+		})
+		var answer struct {
+			Data struct {
+				ID uuid.UUID `json:"id"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &answer); err != nil || rec.Code != http.StatusCreated {
+			t.Fatalf("post root %s: want 201 with a body, got %d %s", id, rec.Code, rec.Body.String())
+		}
+		return answer.Data.ID
+	}
+	if got := post(first, "first"); got != first {
+		t.Fatalf("post root: want %s, got %s", first, got)
+	}
+	if got := post(second, "second"); got != second {
+		t.Fatalf("a root posted with a name another root of the app holds must be its own row %s, got %s", second, got)
+	}
+	if got := post(first, "repeat"); got != first {
+		t.Fatalf("a root posted again with its id must answer the row %s, got %s", first, got)
+	}
+	var stored struct {
+		Roots       int    `bun:"roots"`
+		Linked      int    `bun:"linked"`
+		Description string `bun:"description"`
+	}
+	if err := psdb.Instance().NewRaw(`
+		SELECT count(*) AS roots,
+		       count(*) FILTER (WHERE claimius.app_has_object(?, 'claimius.organization', o.id)) AS linked,
+		       max(o.description) FILTER (WHERE o.id = ?) AS description
+		FROM claimius.organization o WHERE o.name = ? AND o.sa_owner_id = o.id AND o.sa_deleted_at IS NULL`, appID, first, name).Scan(ctx, &stored); err != nil {
+		t.Fatalf("read roots: %v", err)
+	}
+	if stored.Roots != 2 || stored.Linked != 2 {
+		t.Fatalf("two roots named %q must be two rows linked to the app, got %+v", name, stored)
+	}
+	if stored.Description != "first" {
+		t.Fatalf("a repeated id must leave the row as it was written, got description %q", stored.Description)
+	}
+}
+
 func TestPostOrganizationTakesAChildOnlyUnderAnOrganizationOfTheApp(t *testing.T) {
 	appID, claimID := getGrantFixture(t)
 	ctx := context.Background()
