@@ -14,7 +14,7 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: write
       packages: write
 
     steps:
@@ -39,7 +39,8 @@ jobs:
         working-directory: ./ts
         run: pnpm build
 
-      - name: Publish
+      - name: Version
+        id: version
         working-directory: ./ts
         run: |
           if [[ "${{ github.event_name }}" == "push" ]]; then
@@ -50,6 +51,20 @@ jobs:
           fi
 
           npm version $VERSION --no-git-tag-version --allow-same-version
-          pnpm publish --no-git-checks
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Pack
+        working-directory: ./ts
+        run: pnpm pack
+
+      - name: Attach to the release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: v${{ steps.version.outputs.version }}
+          files: ts/nimling-samna-auth-middleware-${{ steps.version.outputs.version }}.tgz
+
+      - name: Publish
+        working-directory: ./ts
+        run: pnpm publish --no-git-checks
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
