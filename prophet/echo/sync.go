@@ -275,6 +275,9 @@ func GetSyncEvents(ctx echo.Context) error {
 	}
 	events, err := getSyncPage(reqCtx, sdb.Instance(), appID, seq, hold, peer)
 	if err != nil {
+		if reqCtx.Err() != nil {
+			return nil
+		}
 		ctx.Logger().Errorf("sync events: %v", err)
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
