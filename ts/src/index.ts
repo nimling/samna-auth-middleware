@@ -38,6 +38,8 @@ export type { EdgeConfig, EdgeCallbacks, EdgeMode, ViewerClaim } from './session
 export { nimpressAuth, scopePages, PAGE_SCOPE_KEY } from './nimpress'
 export type { NimpressAuthConfig, NimpressAuthFunctions, NimpressViewer, NimpressAccessRequirement } from './nimpress'
 export { createAuthFetch, guardedFetch, csrfHeader } from './fetch'
+export { createPageGuard } from './guard'
+export type { PageGuard, PageGuardOptions, PageDecision, PageRedirect, PageAccess, RouteGuard } from './guard'
 export { getCode, getCodeURL } from './code'
 export { readStream, EVENT_STREAM } from './stream'
 export type { Step, StepStatus, StreamResult } from './stream'
