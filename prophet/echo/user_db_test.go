@@ -12,7 +12,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	pecho "github.com/nimling/samna-auth-middleware/v2/prophet/echo"
 	psdb "github.com/nimling/samna-auth-middleware/v2/prophet/sdb"
 	"github.com/nimling/samna-auth-middleware/v2/shared"
@@ -62,8 +62,7 @@ func TestGetUserAuditAnswersTheUsersAudit(t *testing.T) {
 	e := echo.New()
 	rec := httptest.NewRecorder()
 	ectx := e.NewContext(httptest.NewRequest(http.MethodGet, "/", nil), rec)
-	ectx.SetParamNames("id")
-	ectx.SetParamValues(grantUser.String())
+	ectx.SetPathValues(echo.PathValues{{Name: "id", Value: grantUser.String()}})
 	ectx.Set("app_id", appID)
 	ectx.Set("request_id", uuid.New())
 	_ = pecho.GetUserAudit(ectx)
@@ -80,8 +79,7 @@ func TestGetUserOrganizationsAndLocationsAnswerTheUsersTrees(t *testing.T) {
 		e := echo.New()
 		rec := httptest.NewRecorder()
 		ectx := e.NewContext(httptest.NewRequest(http.MethodGet, "/", nil), rec)
-		ectx.SetParamNames("id")
-		ectx.SetParamValues(grantUser.String())
+		ectx.SetPathValues(echo.PathValues{{Name: "id", Value: grantUser.String()}})
 		ectx.Set("app_id", appID)
 		ectx.Set("request_id", uuid.New())
 		_ = handler(ectx)
@@ -105,8 +103,7 @@ func TestDeleteUserAnswersTheDeletedRowARoutedDeleteReads(t *testing.T) {
 	req := httptest.NewRequest(http.MethodDelete, "/", nil)
 	req.Header.Set("SAuth-Forwarded-User", userID.String())
 	ectx := e.NewContext(req, rec)
-	ectx.SetParamNames("id")
-	ectx.SetParamValues(userID.String())
+	ectx.SetPathValues(echo.PathValues{{Name: "id", Value: userID.String()}})
 	ectx.Set("app_id", appID)
 	ectx.Set("app_secret", "gotest")
 	ectx.Set("request_id", uuid.New())

@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"html/template"
 	"net/http"
 	"net/url"
@@ -11,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/client"
 	"github.com/nimling/samna-auth-middleware/v2/shared"
 	"github.com/nimling/samna-auth-middleware/v2/smw"
@@ -45,7 +46,7 @@ type TemplateLoginError struct {
 	Logout      string
 }
 
-func GetLogin(ctx echo.Context) error {
+func GetLogin(ctx *echo.Context) error {
 	slug := utils.Cfg().AppSlug
 	var initiate *shared.SamnaApp
 	if appSlug := ctx.Param("app"); appSlug != "" {
@@ -60,12 +61,12 @@ func GetLogin(ctx echo.Context) error {
 
 	verifier, err := client.GenerateVerifier()
 	if err != nil {
-		ctx.Logger().Errorf("GetLogin verifier: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetLogin verifier: %v", err))
 		return respondError(ctx, http.StatusInternalServerError, "Internal Server Error")
 	}
 	state, err := client.GenerateVerifier()
 	if err != nil {
-		ctx.Logger().Errorf("GetLogin state: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetLogin state: %v", err))
 		return respondError(ctx, http.StatusInternalServerError, "Internal Server Error")
 	}
 
@@ -104,7 +105,7 @@ func GetLogin(ctx echo.Context) error {
 	}
 	authURL, err := client.AuthorizeURL(slug, redirectURI, state, challenge, params)
 	if err != nil {
-		ctx.Logger().Errorf("GetLogin authorize url: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetLogin authorize url: %v", err))
 		return respondError(ctx, http.StatusInternalServerError, "Internal Server Error")
 	}
 
@@ -120,7 +121,7 @@ func GetLogin(ctx echo.Context) error {
 	return Redirect(ctx, http.StatusTemporaryRedirect, authURL)
 }
 
-func GetCallback(ctx echo.Context) error {
+func GetCallback(ctx *echo.Context) error {
 	redirectURI := utils.Cfg().RedirectURI
 	startOver := utils.Cfg().PageRedirect
 	var initiate *shared.SamnaApp
@@ -184,7 +185,7 @@ func GetCallback(ctx echo.Context) error {
 	rootSlug := utils.Cfg().AppSlug
 	tokenURL, err := client.TokenURLFor(rootSlug)
 	if err != nil {
-		ctx.Logger().Errorf("GetCallback token url: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetCallback token url: %v", err))
 		return respondError(ctx, http.StatusInternalServerError, "Internal Server Error")
 	}
 
@@ -224,8 +225,8 @@ func GetCallback(ctx echo.Context) error {
 	return Redirect(ctx, http.StatusFound, pageRedirect)
 }
 
-func respondLoginError(ctx echo.Context, authPath string, next string, code string, description string, cause error) error {
-	ctx.Logger().Warnf("GetCallback %s: %s: %v", code, description, cause)
+func respondLoginError(ctx *echo.Context, authPath string, next string, code string, description string, cause error) error {
+	ctx.Logger().Warn(fmt.Sprintf("GetCallback %s: %s: %v", code, description, cause))
 	for _, name := range []string{client.PKCEVerifierCookie, client.OAuthStateCookie, client.CliTargetCookie, client.LoginNextCookie, "sauth_csrf_token", "sauth_refresh_token", "sauth_access_token"} {
 		utils.ClearCookie(ctx, name)
 	}
@@ -256,7 +257,7 @@ func respondLoginError(ctx echo.Context, authPath string, next string, code stri
 	return Redirect(ctx, http.StatusTemporaryRedirect, authPath+"login?"+params.Encode())
 }
 
-func GetLogout(ctx echo.Context) error {
+func GetLogout(ctx *echo.Context) error {
 	slug, pageRedirect := utils.Cfg().AppSlug, utils.Cfg().PageRedirect
 	if appSlug := ctx.Param("app"); appSlug != "" {
 		initiate, err := shared.GetInitiateApp(ctx.Request().Context(), appSlug)
@@ -279,15 +280,15 @@ func GetLogout(ctx echo.Context) error {
 	if accessToken != "" {
 		statusCode, err := client.GetLogout(ctx.Request().Context(), accessToken)
 		if err != nil {
-			ctx.Logger().Errorf("GetLogout: %v", err)
+			ctx.Logger().Error(fmt.Sprintf("GetLogout: %v", err))
 		} else if statusCode >= http.StatusBadRequest {
-			ctx.Logger().Errorf("GetLogout: auth server returned %d", statusCode)
+			ctx.Logger().Error(fmt.Sprintf("GetLogout: auth server returned %d", statusCode))
 		}
 	}
 
 	endSessionURL, err := client.EndSessionURL(slug, pageRedirect)
 	if err != nil {
-		ctx.Logger().Errorf("GetLogout end session url: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetLogout end session url: %v", err))
 		return ctx.NoContent(http.StatusOK)
 	}
 	return Redirect(ctx, http.StatusFound, endSessionURL)

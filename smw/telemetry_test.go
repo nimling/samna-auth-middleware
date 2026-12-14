@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/nimtel"
 	"github.com/nimling/samna-auth-middleware/v2/smw"
 	"go.opentelemetry.io/otel/baggage"
@@ -36,7 +36,7 @@ func TestTelemetryMiddleware_PassesThrough(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	rec := httptest.NewRecorder()
 	ctx := e.NewContext(req, rec)
-	ok := func(ctx echo.Context) error { return ctx.NoContent(http.StatusOK) }
+	ok := func(ctx *echo.Context) error { return ctx.NoContent(http.StatusOK) }
 
 	if err := smw.TelemetryMiddleware()(ok)(ctx); err != nil {
 		t.Fatalf("middleware: %v", err)

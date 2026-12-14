@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	saecho "github.com/nimling/samna-auth-middleware/v2/disciple/echo"
 	"github.com/nimling/samna-auth-middleware/v2/uptime"
 )

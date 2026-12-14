@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/shared"
 	"github.com/nimling/samna-auth-middleware/v2/utils"
 )
@@ -28,7 +28,7 @@ func PolicyURL() string {
 	return strings.TrimRight(utils.Cfg().Endpoint, "/") + policyPath
 }
 
-func AnonymousID(ctx echo.Context) string {
+func AnonymousID(ctx *echo.Context) string {
 	id := ""
 	if cookie, err := ctx.Cookie(AnonymousCookie); err == nil && cookie.Value != "" {
 		id = cookie.Value
@@ -43,7 +43,7 @@ func AnonymousID(ctx echo.Context) string {
 	return id
 }
 
-func WriteAnonymousID(ctx echo.Context, value string) {
+func WriteAnonymousID(ctx *echo.Context, value string) {
 	if value == "" {
 		return
 	}

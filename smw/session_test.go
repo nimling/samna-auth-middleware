@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/smw"
 	"github.com/nimling/samna-auth-middleware/v2/utils"
 )
@@ -42,7 +42,7 @@ func userAuthHandlerAgainst(t *testing.T, server *httptest.Server, opts *smw.Use
 	}
 	utils.SetOIDC(server.URL, *tokenURL, *jwksURL)
 
-	return smw.UserAuthMiddleware(opts)(func(ctx echo.Context) error {
+	return smw.UserAuthMiddleware(opts)(func(ctx *echo.Context) error {
 		return ctx.String(http.StatusOK, "ok")
 	})
 }

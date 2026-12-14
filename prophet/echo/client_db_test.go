@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	pecho "github.com/nimling/samna-auth-middleware/v2/prophet/echo"
 	psdb "github.com/nimling/samna-auth-middleware/v2/prophet/sdb"
 )
@@ -22,8 +22,11 @@ func getClientGrantStatus(handler echo.HandlerFunc, method string, appID uuid.UU
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
 	rec := httptest.NewRecorder()
 	ctx := e.NewContext(req, rec)
-	ctx.SetParamNames(names...)
-	ctx.SetParamValues(values...)
+	params := echo.PathValues{}
+	for i, name := range names {
+		params = append(params, echo.PathValue{Name: name, Value: values[i]})
+	}
+	ctx.SetPathValues(params)
 	ctx.Set("app_id", appID)
 	ctx.Set("request_id", uuid.New())
 	_ = handler(ctx)

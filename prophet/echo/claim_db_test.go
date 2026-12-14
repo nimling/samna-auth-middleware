@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	pecho "github.com/nimling/samna-auth-middleware/v2/prophet/echo"
 	psdb "github.com/nimling/samna-auth-middleware/v2/prophet/sdb"
 )
@@ -91,8 +91,7 @@ func getPatchStatus(handler echo.HandlerFunc, appID, claimID, id uuid.UUID, body
 	req.Header.Set("SAuth-Forwarded-User", grantUser.String())
 	rec := httptest.NewRecorder()
 	ctx := e.NewContext(req, rec)
-	ctx.SetParamNames("claim_id", "id")
-	ctx.SetParamValues(claimID.String(), id.String())
+	ctx.SetPathValues(echo.PathValues{{Name: "claim_id", Value: claimID.String()}, {Name: "id", Value: id.String()}})
 	ctx.Set("app_id", appID)
 	ctx.Set("app_secret", "gotest")
 	ctx.Set("request_id", uuid.New())

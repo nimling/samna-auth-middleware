@@ -12,7 +12,7 @@ import (
 	"github.com/MicahParks/keyfunc/v3"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/utils"
 )
 
@@ -22,7 +22,7 @@ func UserAuthMiddleware(opts *UserAuthOptions) echo.MiddlewareFunc {
 	switch utils.GetDebugMode() {
 	case utils.DebugModeUser:
 		return func(next echo.HandlerFunc) echo.HandlerFunc {
-			return func(ctx echo.Context) error {
+			return func(ctx *echo.Context) error {
 				proceed := next
 				ctx.Set(UserIDKey, *config.DebugUserID)
 				StampActor(ctx, *config.DebugUserID)
@@ -40,7 +40,7 @@ func UserAuthMiddleware(opts *UserAuthOptions) echo.MiddlewareFunc {
 		}
 	case utils.DebugModeClients:
 		return func(next echo.HandlerFunc) echo.HandlerFunc {
-			return func(ctx echo.Context) error {
+			return func(ctx *echo.Context) error {
 				proceed := next
 				clientErr := authenticateClient(ctx, config.DebugClients)
 				if errors.Is(clientErr, ErrorCredentialMissing) {
@@ -81,7 +81,7 @@ func UserAuthMiddleware(opts *UserAuthOptions) echo.MiddlewareFunc {
 
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		proceed := wait(next)
-		return func(ctx echo.Context) error {
+		return func(ctx *echo.Context) error {
 			authenticated, authErr := authenticateRequest(ctx, config, jwksClient.Keyfunc)
 			if authErr != nil {
 				return respondAuthError(ctx, authErr)
@@ -98,7 +98,7 @@ func UserAuthMiddleware(opts *UserAuthOptions) echo.MiddlewareFunc {
 	}
 }
 
-func authenticateRequest(ctx echo.Context, config *AuthMiddlewareConfig, keyFunc jwt.Keyfunc) (bool, error) {
+func authenticateRequest(ctx *echo.Context, config *AuthMiddlewareConfig, keyFunc jwt.Keyfunc) (bool, error) {
 	if bearerErr := authenticateBearer(ctx, config, keyFunc); !errors.Is(bearerErr, ErrorCredentialMissing) {
 		return bearerErr == nil, bearerErr
 	}
@@ -129,21 +129,21 @@ func getLoginPath() string {
 	return path.Join(path.Dir(redirect.Path), "login")
 }
 
-func respondUnauthenticated(ctx echo.Context) error {
+func respondUnauthenticated(ctx *echo.Context) error {
 	if login := getLoginPath(); login != "" && isNavigation(ctx) {
 		return ctx.Redirect(http.StatusFound, login)
 	}
 	return ctx.String(http.StatusUnauthorized, "Unauthorized")
 }
 
-func isNavigation(ctx echo.Context) bool {
+func isNavigation(ctx *echo.Context) bool {
 	if ctx.Request().Header.Get("Sec-Fetch-Mode") == "navigate" {
 		return true
 	}
 	return strings.Contains(ctx.Request().Header.Get("Accept"), "text/html")
 }
 
-func respondAuthError(ctx echo.Context, err error) error {
+func respondAuthError(ctx *echo.Context, err error) error {
 	if errors.Is(err, ErrorUserTokenNotRecognized) {
 		return ctx.String(http.StatusNotFound, string(ErrorUserTokenNotRecognized))
 	}
@@ -156,13 +156,13 @@ func respondAuthError(ctx echo.Context, err error) error {
 	if errors.Is(err, ErrorUnauthorized) {
 		return respondUnauthenticated(ctx)
 	}
-	ctx.Logger().Errorf("auth error: %v", err)
+	ctx.Logger().Error(fmt.Sprintf("auth error: %v", err))
 	return ctx.String(http.StatusInternalServerError, "Internal Server Error")
 }
 
 func inactiveAppMiddleware() echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(ctx echo.Context) error {
+		return func(ctx *echo.Context) error {
 			return ctx.String(http.StatusServiceUnavailable, "Auth service unavailable")
 		}
 	}

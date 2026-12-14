@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/respond"
 	sdb "github.com/nimling/samna-auth-middleware/v2/prophet/sdb"
 	"github.com/nimling/samna-auth-middleware/v2/utils"
@@ -104,33 +104,33 @@ type ResponseSearch struct {
 	TotalCount    int              `json:"-" bun:"total_count"`
 }
 
-func PostSearch(ctx echo.Context) error {
+func PostSearch(ctx *echo.Context) error {
 	if _, err := utils.ValidateQueryParams(ctx, true, nil); err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
 	}
 
 	var req BodySearch
 	if err := ctx.Bind(&req); err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusBadRequest, "Invalid JSON body")
 	}
 	return searchRun(ctx, &req)
 }
 
-func GetSearch(ctx echo.Context) error {
+func GetSearch(ctx *echo.Context) error {
 	if _, err := utils.ValidateQueryParams(ctx, true, []string{"q|query", "exclude_query", "object_types", "exclude_object_types", "org_id", "exclude_org_id", "loc_id", "exclude_loc_id", "usr_id", "exclude_usr_id", "claim_id", "owner_id", "parent_id", "parent_type", "ids", "exclude_ids", "with", "format", "access"}); err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
 	}
 
 	req, err := searchBody(ctx)
 	if err != nil {
-		ctx.Logger().Warnf("failed to parse search request: %v", err)
+		ctx.Logger().Warn(fmt.Sprintf("failed to parse search request: %v", err))
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
 	}
 	return searchRun(ctx, req)
 }
 
-func searchBody(ctx echo.Context) (*BodySearch, error) {
+func searchBody(ctx *echo.Context) (*BodySearch, error) {
 	params := &utils.QueryParams{Values: ctx.QueryParams()}
 	req := BodySearch{}
 
@@ -264,7 +264,7 @@ func searchBody(ctx echo.Context) (*BodySearch, error) {
 	return &req, nil
 }
 
-func searchRun(ctx echo.Context, req *BodySearch) error {
+func searchRun(ctx *echo.Context, req *BodySearch) error {
 
 	if err := respond.InitPagination(ctx, req.Limit, nil); err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
@@ -296,7 +296,7 @@ func searchRun(ctx echo.Context, req *BodySearch) error {
 	if req.ClaimID != nil {
 		keys, fetchErr := searchClaimObjectKeys(ctx, *req.ClaimID)
 		if fetchErr != nil {
-			ctx.Logger().Errorf("fetch claim objects: %v", fetchErr)
+			ctx.Logger().Error(fmt.Sprintf("fetch claim objects: %v", fetchErr))
 			return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 		}
 		claimObjectKeys = keys
@@ -304,7 +304,7 @@ func searchRun(ctx echo.Context, req *BodySearch) error {
 
 	rs, total, err := searchClaimius(ctx, uuid.Nil, query, req, access, cap)
 	if err != nil {
-		ctx.Logger().Errorf("claimius search failed: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("claimius search failed: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	rs = searchApplyScope(rs, req, claimObjectKeys)
@@ -331,7 +331,7 @@ func searchRun(ctx echo.Context, req *BodySearch) error {
 
 	hydrated, err := searchHydrate(ctx, page, withSet)
 	if err != nil {
-		ctx.Logger().Errorf("hydrate search: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("hydrate search: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	if formatDistinct {
@@ -340,7 +340,7 @@ func searchRun(ctx echo.Context, req *BodySearch) error {
 	return respond.JSON(ctx, http.StatusOK, page, total)
 }
 
-func searchClaimius(ctx echo.Context, userID uuid.UUID, query string, req *BodySearch, access, cap int) ([]ResponseSearch, int, error) {
+func searchClaimius(ctx *echo.Context, userID uuid.UUID, query string, req *BodySearch, access, cap int) ([]ResponseSearch, int, error) {
 	rs := make([]ResponseSearch, 0)
 	err := sdb.Instance().NewRaw(
 		`SELECT object_id       AS id,
@@ -372,7 +372,7 @@ func searchClaimius(ctx echo.Context, userID uuid.UUID, query string, req *BodyS
 	return rs, total, nil
 }
 
-func searchClaimObjectKeys(ctx echo.Context, claimID uuid.UUID) (map[string]struct{}, error) {
+func searchClaimObjectKeys(ctx *echo.Context, claimID uuid.UUID) (map[string]struct{}, error) {
 	var rows []struct {
 		ObjectID   uuid.UUID `bun:"object_id"`
 		ObjectType string    `bun:"object_type"`
@@ -421,7 +421,7 @@ func searchApplyScope(results []ResponseSearch, req *BodySearch, claimObjectKeys
 	return out
 }
 
-func searchApplyFilters(ctx echo.Context, results []ResponseSearch, req *BodySearch) []ResponseSearch {
+func searchApplyFilters(ctx *echo.Context, results []ResponseSearch, req *BodySearch) []ResponseSearch {
 	excludeTypes := searchIndexStrings(req.ExcludeObjectTypes)
 	excludeOwners := searchIndexUUIDs(req.ExcludeOrgIDs)
 	excludeLocations := searchIndexUUIDs(req.ExcludeLocIDs)
@@ -480,7 +480,7 @@ func searchApplyFilters(ctx echo.Context, results []ResponseSearch, req *BodySea
 	return out
 }
 
-func searchAnyUserHasAccess(ctx echo.Context, userIDs []uuid.UUID, objectID uuid.UUID, objectType string) bool {
+func searchAnyUserHasAccess(ctx *echo.Context, userIDs []uuid.UUID, objectID uuid.UUID, objectType string) bool {
 	for _, uid := range userIDs {
 		exists := false
 		err := sdb.Instance().NewRaw(
@@ -563,7 +563,7 @@ func searchStringArray(s []string) interface{} {
 	return pgdialect.Array(s)
 }
 
-func searchHydrate(ctx echo.Context, page []ResponseSearch, with searchWithSet) (map[string]map[uuid.UUID]json.RawMessage, error) {
+func searchHydrate(ctx *echo.Context, page []ResponseSearch, with searchWithSet) (map[string]map[uuid.UUID]json.RawMessage, error) {
 	dict := make(map[string]map[uuid.UUID]json.RawMessage)
 	addKey := func(ot string, id uuid.UUID) {
 		strip := StripObjectSchema(ot)
@@ -692,7 +692,7 @@ func searchSchemaTable(stripped string) (string, string, bool) {
 	return "", "", false
 }
 
-func searchLoadObjectsUnion(ctx echo.Context, idsByType map[string][]uuid.UUID) (map[string]map[uuid.UUID]json.RawMessage, error) {
+func searchLoadObjectsUnion(ctx *echo.Context, idsByType map[string][]uuid.UUID) (map[string]map[uuid.UUID]json.RawMessage, error) {
 	out := make(map[string]map[uuid.UUID]json.RawMessage, len(idsByType))
 	if len(idsByType) == 0 {
 		return out, nil

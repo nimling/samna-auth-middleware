@@ -3,6 +3,7 @@ package shared
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"time"
 )
@@ -44,9 +45,9 @@ func (d *DB) PruneLoop(ctx context.Context) {
 			return
 		}
 		if err != nil {
-			d.Logger.Errorf("retention: %v", err)
+			d.Logger.Error(fmt.Sprintf("retention: %v", err))
 		} else if n > 0 {
-			d.Logger.Infof("retention: %d rows deleted", n)
+			d.Logger.Info(fmt.Sprintf("retention: %d rows deleted", n))
 		}
 		select {
 		case <-ctx.Done():

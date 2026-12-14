@@ -4,11 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
 	"github.com/labstack/gommon/log"
 
 	"github.com/nimling/samna-auth-middleware/v2/client"
@@ -29,7 +29,7 @@ type Options struct {
 }
 
 type runner struct {
-	logger    echo.Logger
+	logger    *slog.Logger
 	opts      Options
 	monitorID uuid.UUID
 	last      *Heartbeat
@@ -47,7 +47,7 @@ var (
 	run   *runner
 )
 
-func Init(ctx context.Context, logger echo.Logger, opts Options) error {
+func Init(ctx context.Context, logger *slog.Logger, opts Options) error {
 	runMu.Lock()
 	defer runMu.Unlock()
 	if run != nil && !run.ended() {
@@ -64,7 +64,7 @@ func Init(ctx context.Context, logger echo.Logger, opts Options) error {
 		return nil
 	}
 	if err := r.register(ctx); err != nil {
-		logger.Errorf("uptime register: %v", err)
+		logger.Error(fmt.Sprintf("uptime register: %v", err))
 	}
 	go func() {
 		defer close(r.done)
@@ -185,7 +185,7 @@ func (r *runner) loop(ctx context.Context) {
 func (r *runner) tick(ctx context.Context) {
 	if r.getMonitorID() == uuid.Nil {
 		if err := r.register(ctx); err != nil {
-			r.logger.Errorf("uptime register: %v", err)
+			r.logger.Error(fmt.Sprintf("uptime register: %v", err))
 			return
 		}
 	}
@@ -197,7 +197,7 @@ func (r *runner) tick(ctx context.Context) {
 	}
 	var check MonitorCheck
 	if err := client.Post(ctx, beatTarget(utils.Cfg().AppSlug, heartbeat.MonitorID), beat, &check); err != nil {
-		r.logger.Errorf("uptime beat: %v", err)
+		r.logger.Error(fmt.Sprintf("uptime beat: %v", err))
 	} else {
 		heartbeat.Reported = true
 	}

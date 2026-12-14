@@ -3,6 +3,7 @@ package analytics
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -86,7 +87,7 @@ func getOrganization(ctx context.Context, db *shared.DB, appOwnerID uuid.UUID, u
 	if userID != nil && *userID != uuid.Nil {
 		orgs, err := db.GetOrganizations(ctx, *userID, shared.ACCESS_READ, nil, 0)
 		if err != nil {
-			db.Logger.Errorf("analytics owner: organizations of user %s: %v", *userID, err)
+			db.Logger.Error(fmt.Sprintf("analytics owner: organizations of user %s: %v", *userID, err))
 			return uuid.Nil, uuid.Nil
 		}
 		for _, o := range orgs {
@@ -101,7 +102,7 @@ func getOrganization(ctx context.Context, db *shared.DB, appOwnerID uuid.UUID, u
 	}
 	found := []shared.Organization{}
 	if err := db.NewSelect().Model(&found).ExcludeColumn("sa_deleted_at").Where("organization.id IN (?)", bun.In(ids)).Where("organization.sa_deleted_at IS NULL").Scan(ctx); err != nil {
-		db.Logger.Errorf("analytics owner: organizations by id: %v", err)
+		db.Logger.Error(fmt.Sprintf("analytics owner: organizations by id: %v", err))
 		return uuid.Nil, uuid.Nil
 	}
 	var roots []shared.Organization

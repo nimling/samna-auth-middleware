@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/url"
 	"os"
 	"reflect"
@@ -19,7 +20,6 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore"
 	"github.com/Azure/azure-sdk-for-go/sdk/azcore/policy"
 	"github.com/Azure/azure-sdk-for-go/sdk/azidentity"
-	"github.com/labstack/echo/v4"
 	"github.com/lib/pq"
 	"github.com/nimling/samna-auth-middleware/v2/client"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/encryption"
@@ -32,7 +32,7 @@ import (
 type DB struct {
 	*bun.DB
 	Replica *bun.DB
-	Logger  echo.Logger
+	Logger  *slog.Logger
 	ConnStr string
 	Usage   *ObjectUsage
 	stmts   sync.Map
@@ -66,7 +66,7 @@ func (d *DB) prepared(ctx context.Context, db *bun.DB, dest any, query string, a
 		if _, r, fresh := client.WithRequestSeq(ctx); !fresh {
 			if target := r.Get(); !target.IsZero() {
 				if err := d.WaitForSeq(ctx, target, r.Timeout); err != nil {
-					d.Logger.Warnf("routed write %s not yet applied, reading anyway: %v", target, err)
+					d.Logger.Warn(fmt.Sprintf("routed write %s not yet applied, reading anyway: %v", target, err))
 				}
 			}
 		}
@@ -205,7 +205,7 @@ func (d *DB) GetAppEnv(ctx context.Context) (*SamnaApp, error) {
 	return &SamnaApp{Slug: slug, AppSecret: &secret}, nil
 }
 
-func Connect(logger echo.Logger) (*DB, error) {
+func Connect(logger *slog.Logger) (*DB, error) {
 	pgHost, exists := os.LookupEnv("PGHOST")
 	if !exists {
 		return nil, errors.New("PGHOST not set")
@@ -240,7 +240,7 @@ func Connect(logger echo.Logger) (*DB, error) {
 	dsn := fmt.Sprintf("postgres://%s@%s:%s/%s?sslmode=%s", login, pgHost, pgPort, pgDatabase, sslMode)
 	redactedDSN := fmt.Sprintf("postgres://%s:*********@%s:%s/%s?sslmode=%s", pgUser, pgHost, pgPort, pgDatabase, sslMode)
 
-	logger.Info("DSN:", redactedDSN)
+	logger.Info("DSN: " + redactedDSN)
 	if !password {
 		logger.Info("PGPASSWORD not set: the database login is an Entra token")
 	}
@@ -257,7 +257,7 @@ func Connect(logger echo.Logger) (*DB, error) {
 		logger.Info("reads route to the replica")
 	}
 
-	db.Usage = startObjectUsage(db.postObjectUsage, func(err error) { logger.Warnf("usage flush: %v", err) }, usageFlushInterval, usageFlushKeys)
+	db.Usage = startObjectUsage(db.postObjectUsage, func(err error) { logger.Warn(fmt.Sprintf("usage flush: %v", err)) }, usageFlushInterval, usageFlushKeys)
 
 	models := []any{
 		(*SamnaUser)(nil),
@@ -314,7 +314,7 @@ func openPool(dsn string) *bun.DB {
 	return bun.NewDB(sqlDB, pgdialect.New())
 }
 
-func resolveOIDC(logger echo.Logger) {
+func resolveOIDC(logger *slog.Logger) {
 	if utils.GetDebugMode() != utils.DebugModeNone {
 		return
 	}
@@ -328,27 +328,27 @@ func resolveOIDC(logger echo.Logger) {
 	oidc, err := client.GetOpenIDConfiguration(context.Background(), configURL)
 	if err != nil {
 		if errors.Is(err, client.ErrNotFound) {
-			logger.Warnf("oidc unavailable for slug %q; auth disabled", c.AppSlug)
+			logger.Warn(fmt.Sprintf("oidc unavailable for slug %q; auth disabled", c.AppSlug))
 		} else {
-			logger.Warnf("oidc resolution failed: %v", err)
+			logger.Warn(fmt.Sprintf("oidc resolution failed: %v", err))
 		}
 		utils.SetAuthDisabled()
 		return
 	}
 	tokenURL, err := url.Parse(oidc.TokenEndpoint)
 	if err != nil {
-		logger.Warnf("oidc token endpoint parse: %v", err)
+		logger.Warn(fmt.Sprintf("oidc token endpoint parse: %v", err))
 		utils.SetAuthDisabled()
 		return
 	}
 	jwksURL, err := url.Parse(oidc.JwksUri)
 	if err != nil {
-		logger.Warnf("oidc jwks uri parse: %v", err)
+		logger.Warn(fmt.Sprintf("oidc jwks uri parse: %v", err))
 		utils.SetAuthDisabled()
 		return
 	}
 	utils.SetOIDC(oidc.Issuer, *tokenURL, *jwksURL)
-	logger.Infof("oidc issuer=%s token=%s jwks=%s", oidc.Issuer, oidc.TokenEndpoint, oidc.JwksUri)
+	logger.Info(fmt.Sprintf("oidc issuer=%s token=%s jwks=%s", oidc.Issuer, oidc.TokenEndpoint, oidc.JwksUri))
 }
 
 func ModelType[T any]() reflect.Type {
@@ -390,7 +390,7 @@ func LeadSync(ctx context.Context, db *DB, key string, interval time.Duration, w
 	for {
 		conn, err := takeSyncLock(ctx, db, key)
 		if err != nil && ctx.Err() == nil {
-			db.Logger.Errorf("disciple sync: take sync lock: %v", err)
+			db.Logger.Error(fmt.Sprintf("disciple sync: take sync lock: %v", err))
 		}
 		if conn != nil {
 			holdSyncLock(ctx, conn, interval, work)

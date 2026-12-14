@@ -3,9 +3,9 @@ package analytics
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"sync"
 
-	"github.com/labstack/echo/v4"
 	"github.com/labstack/gommon/log"
 	"github.com/nimling/samna-auth-middleware/v2/shared"
 )
@@ -21,7 +21,7 @@ var (
 
 type runner struct {
 	db     *shared.DB
-	logger echo.Logger
+	logger *slog.Logger
 	done   chan struct{}
 }
 

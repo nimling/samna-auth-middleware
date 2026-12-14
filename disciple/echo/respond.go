@@ -5,7 +5,7 @@ import (
 	"reflect"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 )
 
 type returnError struct {
@@ -19,18 +19,18 @@ type returnObject struct {
 	Count     int          `json:"count"`
 }
 
-func getRequestID(ctx echo.Context) uuid.UUID {
+func getRequestID(ctx *echo.Context) uuid.UUID {
 	if id, ok := ctx.Get("request_id").(uuid.UUID); ok {
 		return id
 	}
 	return uuid.New()
 }
 
-func Redirect(ctx echo.Context, statusCode int, url string) error {
+func Redirect(ctx *echo.Context, statusCode int, url string) error {
 	return ctx.Redirect(statusCode, url)
 }
 
-func respondError(ctx echo.Context, statusCode int, message string) error {
+func respondError(ctx *echo.Context, statusCode int, message string) error {
 	returnData := returnObject{
 		Count:     0,
 		Data:      []any{},
@@ -46,7 +46,7 @@ func respondError(ctx echo.Context, statusCode int, message string) error {
 	return enc.Encode(returnData)
 }
 
-func respondJSON(ctx echo.Context, statusCode int, data any, count int) error {
+func respondJSON(ctx *echo.Context, statusCode int, data any, count int) error {
 	rt := reflect.TypeOf(data)
 	switch {
 	case rt != nil && (rt.Kind() == reflect.Slice || rt.Kind() == reflect.Array):

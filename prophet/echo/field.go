@@ -6,14 +6,14 @@ import (
 	"net/http"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/errorsx"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/respond"
 	sdb "github.com/nimling/samna-auth-middleware/v2/prophet/sdb"
 	"github.com/nimling/samna-auth-middleware/v2/utils"
 )
 
-func GetObjectFields(ctx echo.Context) error {
+func GetObjectFields(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	params, err := utils.ValidateQueryParams(ctx, true, []string{"object_type"})
 	if err != nil {
@@ -21,13 +21,13 @@ func GetObjectFields(ctx echo.Context) error {
 	}
 	fields, err := fieldObjectFields(ctx, appID, params.Get("object_type"))
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "object_field list query failed")
 	}
 	return respond.JSON(ctx, http.StatusOK, fields, len(fields))
 }
 
-func GetObjectField(ctx echo.Context) error {
+func GetObjectField(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	fieldID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -40,7 +40,7 @@ func GetObjectField(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, field, 1)
 }
 
-func PostObjectField(ctx echo.Context) error {
+func PostObjectField(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 
 	field := &ObjectField{}
@@ -54,13 +54,13 @@ func PostObjectField(ctx echo.Context) error {
 	field.AppID = appID
 
 	if err := fieldPostObjectField(ctx, field); err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "object_field insert failed")
 	}
 	return respond.JSON(ctx, http.StatusCreated, field, 1)
 }
 
-func PutObjectField(ctx echo.Context) error {
+func PutObjectField(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	fieldID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -97,13 +97,13 @@ func PutObjectField(ctx echo.Context) error {
 	}
 
 	if err := fieldPutObjectField(ctx, fieldID, appID, existing); err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "object_field update failed")
 	}
 	return respond.JSON(ctx, http.StatusOK, existing, 1)
 }
 
-func DeleteObjectField(ctx echo.Context) error {
+func DeleteObjectField(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	fieldID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -116,7 +116,7 @@ func DeleteObjectField(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, deleted, 1)
 }
 
-func GetUserFields(ctx echo.Context) error {
+func GetUserFields(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	fieldID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -127,13 +127,13 @@ func GetUserFields(ctx echo.Context) error {
 	}
 	values, err := fieldUserFields(ctx, fieldID, appID)
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "user_field list query failed")
 	}
 	return respond.JSON(ctx, http.StatusOK, values, len(values))
 }
 
-func PostUserField(ctx echo.Context) error {
+func PostUserField(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	fieldID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -156,13 +156,13 @@ func PostUserField(ctx echo.Context) error {
 		Model(value).
 		Returning("*").
 		Exec(ctx.Request().Context()); err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "user_field insert failed")
 	}
 	return respond.JSON(ctx, http.StatusCreated, value, 1)
 }
 
-func PutUserField(ctx echo.Context) error {
+func PutUserField(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	fieldID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -191,7 +191,7 @@ func PutUserField(ctx echo.Context) error {
 		Returning("*").
 		Exec(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "user_field update failed")
 	}
 	affected, err := res.RowsAffected()
@@ -204,7 +204,7 @@ func PutUserField(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, patch, 1)
 }
 
-func DeleteUserField(ctx echo.Context) error {
+func DeleteUserField(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	fieldID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -226,7 +226,7 @@ func DeleteUserField(ctx echo.Context) error {
 		Returning("*").
 		Exec(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "user_field delete failed")
 	}
 	affected, err := res.RowsAffected()
@@ -239,7 +239,7 @@ func DeleteUserField(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, &value, 1)
 }
 
-func fieldObjectFields(ctx echo.Context, appID uuid.UUID, objectType string) ([]ObjectField, error) {
+func fieldObjectFields(ctx *echo.Context, appID uuid.UUID, objectType string) ([]ObjectField, error) {
 	fields := make([]ObjectField, 0)
 	query := sdb.Instance().NewSelect().
 		Model(&fields).
@@ -257,7 +257,7 @@ func fieldObjectFields(ctx echo.Context, appID uuid.UUID, objectType string) ([]
 	return fields, nil
 }
 
-func fieldObjectField(ctx echo.Context, fieldID, appID uuid.UUID) (*ObjectField, error) {
+func fieldObjectField(ctx *echo.Context, fieldID, appID uuid.UUID) (*ObjectField, error) {
 	var field ObjectField
 	err := sdb.Instance().NewSelect().
 		Model(&field).
@@ -276,7 +276,7 @@ func fieldObjectField(ctx echo.Context, fieldID, appID uuid.UUID) (*ObjectField,
 	return &field, nil
 }
 
-func fieldPostObjectField(ctx echo.Context, field *ObjectField) error {
+func fieldPostObjectField(ctx *echo.Context, field *ObjectField) error {
 	_, err := sdb.Instance().NewInsert().
 		Model(field).
 		Returning("*").
@@ -284,7 +284,7 @@ func fieldPostObjectField(ctx echo.Context, field *ObjectField) error {
 	return err
 }
 
-func fieldPutObjectField(ctx echo.Context, fieldID, appID uuid.UUID, field *ObjectField) error {
+func fieldPutObjectField(ctx *echo.Context, fieldID, appID uuid.UUID, field *ObjectField) error {
 	res, err := sdb.Instance().NewUpdate().
 		Model(field).
 		Where("sa_deleted_at IS NULL").
@@ -305,7 +305,7 @@ func fieldPutObjectField(ctx echo.Context, fieldID, appID uuid.UUID, field *Obje
 	return nil
 }
 
-func fieldDeleteObjectField(ctx echo.Context, fieldID, appID uuid.UUID) (*ObjectField, error) {
+func fieldDeleteObjectField(ctx *echo.Context, fieldID, appID uuid.UUID) (*ObjectField, error) {
 	var field ObjectField
 	res, err := sdb.Instance().NewUpdate().
 		Model(&field).
@@ -328,7 +328,7 @@ func fieldDeleteObjectField(ctx echo.Context, fieldID, appID uuid.UUID) (*Object
 	return &field, nil
 }
 
-func fieldUserFields(ctx echo.Context, fieldID, appID uuid.UUID) ([]UserField, error) {
+func fieldUserFields(ctx *echo.Context, fieldID, appID uuid.UUID) ([]UserField, error) {
 	values := make([]UserField, 0)
 	err := sdb.Instance().NewSelect().
 		Model(&values).

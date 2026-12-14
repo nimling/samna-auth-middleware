@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/client"
 	sam "github.com/nimling/samna-auth-middleware/v2/disciple/sam"
 	sdb "github.com/nimling/samna-auth-middleware/v2/disciple/sdb"
@@ -54,7 +54,7 @@ func seqProphet(t *testing.T, seq client.SyncCursor) {
 func serve(t *testing.T, timeout time.Duration, write bool) (int, time.Duration) {
 	t.Helper()
 	e := echo.New()
-	handler := smw.WaitForSeq(timeout)(func(c echo.Context) error {
+	handler := smw.WaitForSeq(timeout)(func(c *echo.Context) error {
 		if write {
 			if _, err := sdb.Instance().NewDelete().Model(&shared.SamnaClient{ID: uuid.New()}).Exec(c.Request().Context()); err != nil {
 				t.Errorf("routed delete: %v", err)

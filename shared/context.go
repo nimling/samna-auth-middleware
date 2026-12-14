@@ -3,7 +3,7 @@ package shared
 import (
 	"context"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 )
 
 type ctxKeyType struct{}
@@ -14,7 +14,7 @@ const ctxKey = "sa_db"
 
 func Inject(db *DB) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c echo.Context) error {
+		return func(c *echo.Context) error {
 			c.Set(ctxKey, db)
 			c.SetRequest(c.Request().WithContext(context.WithValue(c.Request().Context(), dbCtxKey, db)))
 			return next(c)
@@ -22,7 +22,7 @@ func Inject(db *DB) echo.MiddlewareFunc {
 	}
 }
 
-func FromContext(c echo.Context) *DB {
+func FromContext(c *echo.Context) *DB {
 	if db, ok := c.Get(ctxKey).(*DB); ok {
 		return db
 	}

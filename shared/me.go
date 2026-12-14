@@ -4,19 +4,19 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 )
 
 const MeContextKey = "user_id"
 
-func meUserID(ctx echo.Context) (uuid.UUID, error) {
+func meUserID(ctx *echo.Context) (uuid.UUID, error) {
 	if id, ok := ctx.Get(MeContextKey).(uuid.UUID); ok && id != uuid.Nil {
 		return id, nil
 	}
 	return uuid.Nil, fmt.Errorf("me: no authenticated user in context")
 }
 
-func (d *DB) GetMe(ctx echo.Context) (*SamnaUser, error) {
+func (d *DB) GetMe(ctx *echo.Context) (*SamnaUser, error) {
 	userID, err := meUserID(ctx)
 	if err != nil {
 		return nil, err
@@ -24,7 +24,7 @@ func (d *DB) GetMe(ctx echo.Context) (*SamnaUser, error) {
 	return d.GetUser(ctx.Request().Context(), userID, userID)
 }
 
-func (d *DB) UpdateMe(ctx echo.Context, user *SamnaUser) (*SamnaUser, error) {
+func (d *DB) UpdateMe(ctx *echo.Context, user *SamnaUser) (*SamnaUser, error) {
 	userID, err := meUserID(ctx)
 	if err != nil {
 		return nil, err
@@ -39,7 +39,7 @@ func (d *DB) UpdateMe(ctx echo.Context, user *SamnaUser) (*SamnaUser, error) {
 	return user, nil
 }
 
-func (d *DB) GetMeClaims(ctx echo.Context) ([]Claim, error) {
+func (d *DB) GetMeClaims(ctx *echo.Context) ([]Claim, error) {
 	userID, err := meUserID(ctx)
 	if err != nil {
 		return nil, err
@@ -72,7 +72,7 @@ func (d *DB) GetMeClaims(ctx echo.Context) ([]Claim, error) {
 	return claims, nil
 }
 
-func (d *DB) GetMeRelations(ctx echo.Context) ([]UserRelation, error) {
+func (d *DB) GetMeRelations(ctx *echo.Context) ([]UserRelation, error) {
 	userID, err := meUserID(ctx)
 	if err != nil {
 		return nil, err
@@ -80,7 +80,7 @@ func (d *DB) GetMeRelations(ctx echo.Context) ([]UserRelation, error) {
 	return d.GetUserRelations(ctx.Request().Context(), userID)
 }
 
-func (d *DB) GetMeOrganizations(ctx echo.Context) ([]Organization, error) {
+func (d *DB) GetMeOrganizations(ctx *echo.Context) ([]Organization, error) {
 	userID, err := meUserID(ctx)
 	if err != nil {
 		return nil, err
@@ -109,7 +109,7 @@ func (d *DB) GetMeOrganizations(ctx echo.Context) ([]Organization, error) {
 	return orgs, nil
 }
 
-func (d *DB) GetMeLocations(ctx echo.Context) ([]Location, error) {
+func (d *DB) GetMeLocations(ctx *echo.Context) ([]Location, error) {
 	userID, err := meUserID(ctx)
 	if err != nil {
 		return nil, err
@@ -138,7 +138,7 @@ func (d *DB) GetMeLocations(ctx echo.Context) ([]Location, error) {
 	return locs, nil
 }
 
-func (d *DB) GetMeAssets(ctx echo.Context) ([]Asset, error) {
+func (d *DB) GetMeAssets(ctx *echo.Context) ([]Asset, error) {
 	userID, err := meUserID(ctx)
 	if err != nil {
 		return nil, err
@@ -146,7 +146,7 @@ func (d *DB) GetMeAssets(ctx echo.Context) ([]Asset, error) {
 	return d.GetUserAssets(ctx.Request().Context(), userID)
 }
 
-func (d *DB) GetMeAudit(ctx echo.Context) ([]Audit, error) {
+func (d *DB) GetMeAudit(ctx *echo.Context) ([]Audit, error) {
 	userID, err := meUserID(ctx)
 	if err != nil {
 		return nil, err

@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/analytics"
 	"github.com/nimling/samna-auth-middleware/v2/notification"
 	psam "github.com/nimling/samna-auth-middleware/v2/prophet/sam"

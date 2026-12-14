@@ -3,11 +3,12 @@ package echo
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 
 	"github.com/nimling/samna-auth-middleware/v2/analytics"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/errorsx"
@@ -23,21 +24,21 @@ const (
 	headerForwardedAgent = "SAuth-Forwarded-Agent"
 )
 
-func forwardedIP(ctx echo.Context) string {
+func forwardedIP(ctx *echo.Context) string {
 	if v := ctx.Request().Header.Get(headerForwardedFor); v != "" {
 		return v
 	}
 	return ctx.RealIP()
 }
 
-func forwardedAgent(ctx echo.Context) string {
+func forwardedAgent(ctx *echo.Context) string {
 	if v := ctx.Request().Header.Get(headerForwardedAgent); v != "" {
 		return v
 	}
 	return ctx.Request().UserAgent()
 }
 
-func forwardedUser(ctx echo.Context) *uuid.UUID {
+func forwardedUser(ctx *echo.Context) *uuid.UUID {
 	if secret, _ := ctx.Get("app_secret").(string); secret != "" {
 		if raw := ctx.Request().Header.Get(headerForwardedUser); raw != "" {
 			id, err := uuid.Parse(raw)
@@ -53,7 +54,7 @@ func forwardedUser(ctx echo.Context) *uuid.UUID {
 	return nil
 }
 
-func getOwnerAccess(ctx echo.Context, objectID uuid.UUID, objectType string) (*shared.AccessClaim, error) {
+func getOwnerAccess(ctx *echo.Context, objectID uuid.UUID, objectType string) (*shared.AccessClaim, error) {
 	actor := forwardedUser(ctx)
 	if actor == nil {
 		return nil, errorsx.ErrForbidden
@@ -70,7 +71,7 @@ func getOwnerAccess(ctx echo.Context, objectID uuid.UUID, objectType string) (*s
 	return ac, nil
 }
 
-func captureApp(ctx echo.Context) (shared.SamnaApp, bool) {
+func captureApp(ctx *echo.Context) (shared.SamnaApp, bool) {
 	var app shared.SamnaApp
 	q := sdb.Instance().NewSelect().
 		Model(&app).
@@ -87,25 +88,25 @@ func captureApp(ctx echo.Context) (shared.SamnaApp, bool) {
 		q = q.Where("slug = ?", slug)
 	}
 	if err := q.Scan(ctx.Request().Context()); err != nil || app.ID == uuid.Nil {
-		ctx.Logger().Errorf("captureApp: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("captureApp: %v", err))
 		return app, false
 	}
 	return app, true
 }
 
-func analyticsEnabled(ctx echo.Context, appID uuid.UUID) bool {
+func analyticsEnabled(ctx *echo.Context, appID uuid.UUID) bool {
 	var enabled bool
 	err := sdb.Instance().
 		NewRaw(`SELECT claimius.analytics_enabled(?)`, appID).
 		Scan(ctx.Request().Context(), &enabled)
 	if err != nil {
-		ctx.Logger().Errorf("analyticsEnabled: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("analyticsEnabled: %v", err))
 		return false
 	}
 	return enabled
 }
 
-func GetConsent(ctx echo.Context) error {
+func GetConsent(ctx *echo.Context) error {
 	app, ok := captureApp(ctx)
 	if !ok {
 		return respond.Error(ctx, http.StatusUnauthorized, "Unauthorized")
@@ -116,14 +117,14 @@ func GetConsent(ctx echo.Context) error {
 	anonymousID := analytics.AnonymousID(ctx)
 	state, err := analytics.GetConsent(ctx.Request().Context(), app.ID, forwardedUser(ctx), anonymousID)
 	if err != nil {
-		ctx.Logger().Errorf("GetConsent: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetConsent: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	state.Captured = make([]string, 0)
 	return respond.JSON(ctx, http.StatusOK, state, 1)
 }
 
-func PostConsent(ctx echo.Context) error {
+func PostConsent(ctx *echo.Context) error {
 	app, ok := captureApp(ctx)
 	if !ok {
 		return respond.Error(ctx, http.StatusUnauthorized, "Unauthorized")
@@ -147,14 +148,14 @@ func PostConsent(ctx echo.Context) error {
 	}
 	state, err := analytics.PostConsent(ctx.Request().Context(), app.ID, body, forwardedUser(ctx), forwardedIP(ctx), forwardedAgent(ctx))
 	if err != nil {
-		ctx.Logger().Errorf("PostConsent: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PostConsent: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	state.Captured = make([]string, 0)
 	return respond.JSON(ctx, http.StatusOK, state, 1)
 }
 
-func PostAnalytics(ctx echo.Context) error {
+func PostAnalytics(ctx *echo.Context) error {
 	app, ok := captureApp(ctx)
 	if !ok {
 		return respond.Error(ctx, http.StatusUnauthorized, "Unauthorized")
@@ -175,7 +176,7 @@ func PostAnalytics(ctx echo.Context) error {
 	user, agent := forwardedUser(ctx), forwardedAgent(ctx)
 	consent, err := analytics.GetConsent(ctx.Request().Context(), app.ID, user, body.AnonymousID)
 	if err != nil {
-		ctx.Logger().Errorf("PostAnalytics consent: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PostAnalytics consent: %v", err))
 		return ctx.NoContent(http.StatusNoContent)
 	}
 	if !consent.Categories.Analytics {
@@ -186,7 +187,7 @@ func PostAnalytics(ctx echo.Context) error {
 	return ctx.NoContent(http.StatusNoContent)
 }
 
-func PostAnalyticsCapture(ctx echo.Context) error {
+func PostAnalyticsCapture(ctx *echo.Context) error {
 	app, ok := captureApp(ctx)
 	if !ok {
 		return respond.Error(ctx, http.StatusUnauthorized, "Unauthorized")
@@ -212,7 +213,7 @@ func PostAnalyticsCapture(ctx echo.Context) error {
 	user := forwardedUser(ctx)
 	consent, err := analytics.GetConsent(ctx.Request().Context(), app.ID, user, anonymousID)
 	if err != nil {
-		ctx.Logger().Errorf("PostAnalyticsCapture consent: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PostAnalyticsCapture consent: %v", err))
 		return ctx.NoContent(http.StatusNoContent)
 	}
 	if !consent.Categories.Analytics {

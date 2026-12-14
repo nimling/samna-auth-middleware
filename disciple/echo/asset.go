@@ -3,6 +3,7 @@ package echo
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -13,7 +14,7 @@ import (
 	"github.com/MicahParks/keyfunc/v3"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/client"
 	sdb "github.com/nimling/samna-auth-middleware/v2/disciple/sdb"
 	"github.com/nimling/samna-auth-middleware/v2/shared"
@@ -48,26 +49,26 @@ func PutOptions(o Options) {
 	options = o
 }
 
-func GetAssetData(ctx echo.Context) error {
+func GetAssetData(ctx *echo.Context) error {
 	return getAssetData(ctx, options.AssetSource)
 }
 
-func GetObjectAssetData(ctx echo.Context, linkID uuid.UUID) error {
+func GetObjectAssetData(ctx *echo.Context, linkID uuid.UUID) error {
 	userID, _ := ctx.Get(smw.UserIDKey).(uuid.UUID)
 	db := sdb.Instance()
 	if _, err := db.GetObjectAsset(ctx.Request().Context(), userID, linkID); err != nil {
 		if errors.Is(err, shared.ErrNotFound) {
 			return respondError(ctx, http.StatusNotFound, "Not found")
 		}
-		ctx.Logger().Errorf("GetObjectAssetData: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetObjectAssetData: %v", err))
 		return respondError(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	return getProphetAssetData(ctx, linkID, options.AssetCache)
 }
 
-func getAssetData(ctx echo.Context, source func(context.Context, uuid.UUID) (*AssetResponse, error)) error {
+func getAssetData(ctx *echo.Context, source func(context.Context, uuid.UUID) (*AssetResponse, error)) error {
 	if err := getProphetToken(ctx.Request()); err != nil {
-		ctx.Logger().Warnf("asset data: %v", err)
+		ctx.Logger().Warn(fmt.Sprintf("asset data: %v", err))
 		return respondError(ctx, http.StatusUnauthorized, "Unauthorized")
 	}
 	assetID, err := uuid.Parse(ctx.Param("id"))
@@ -79,7 +80,7 @@ func getAssetData(ctx echo.Context, source func(context.Context, uuid.UUID) (*As
 	}
 	res, err := source(ctx.Request().Context(), assetID)
 	if err != nil {
-		ctx.Logger().Errorf("asset source %s: %v", assetID, err)
+		ctx.Logger().Error(fmt.Sprintf("asset source %s: %v", assetID, err))
 		return respondError(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	if res == nil {
@@ -132,7 +133,7 @@ func getProphetKeys(jwksURL string) (jwt.Keyfunc, error) {
 	return k.Keyfunc, nil
 }
 
-func getProphetAssetData(ctx echo.Context, linkID uuid.UUID, cache AssetCache) error {
+func getProphetAssetData(ctx *echo.Context, linkID uuid.UUID, cache AssetCache) error {
 	reqCtx := ctx.Request().Context()
 	conditional := http.Header{}
 	for _, name := range client.ConditionalHeaders {
@@ -151,7 +152,7 @@ func getProphetAssetData(ctx echo.Context, linkID uuid.UUID, cache AssetCache) e
 	if cache != nil {
 		cached, err := cache.Get(reqCtx, linkID, conditional)
 		if err != nil {
-			ctx.Logger().Warnf("asset cache get %s: %v", linkID, err)
+			ctx.Logger().Warn(fmt.Sprintf("asset cache get %s: %v", linkID, err))
 			cached = nil
 		}
 		if cached != nil {
@@ -200,7 +201,7 @@ func getProphetAssetData(ctx echo.Context, linkID uuid.UUID, cache AssetCache) e
 	return putProphetResponse(ctx, linkID, nil, resp, request)
 }
 
-func putProphetResponse(ctx echo.Context, linkID uuid.UUID, cache AssetCache, resp *http.Response, request http.Header) error {
+func putProphetResponse(ctx *echo.Context, linkID uuid.UUID, cache AssetCache, resp *http.Response, request http.Header) error {
 	defer resp.Body.Close()
 	for _, name := range client.AssetHeaders {
 		if v := resp.Header.Get(name); v != "" {
@@ -224,7 +225,7 @@ func putProphetResponse(ctx echo.Context, linkID uuid.UUID, cache AssetCache, re
 	go func() {
 		defer close(done)
 		if err := cache.Put(context.WithoutCancel(ctx.Request().Context()), linkID, header, reader); err != nil {
-			ctx.Logger().Warnf("asset cache put %s: %v", linkID, err)
+			ctx.Logger().Warn(fmt.Sprintf("asset cache put %s: %v", linkID, err))
 		}
 		_, _ = io.Copy(io.Discard, reader)
 	}()
@@ -238,18 +239,18 @@ func putProphetResponse(ctx echo.Context, linkID uuid.UUID, cache AssetCache, re
 	return err
 }
 
-func putProphetError(ctx echo.Context, err error) error {
+func putProphetError(ctx *echo.Context, err error) error {
 	switch {
 	case errors.Is(err, client.ErrNotFound):
 		return respondError(ctx, http.StatusNotFound, "Not found")
 	case errors.Is(err, client.ErrForbidden):
 		return respondError(ctx, http.StatusForbidden, "Forbidden")
 	}
-	ctx.Logger().Errorf("asset from prophet: %v", err)
+	ctx.Logger().Error(fmt.Sprintf("asset from prophet: %v", err))
 	return respondError(ctx, http.StatusBadGateway, "Bad gateway")
 }
 
-func putAssetResponse(ctx echo.Context, res *AssetResponse, request http.Header) error {
+func putAssetResponse(ctx *echo.Context, res *AssetResponse, request http.Header) error {
 	if res.Body != nil {
 		defer res.Body.Close()
 	}
@@ -278,7 +279,7 @@ func putAssetResponse(ctx echo.Context, res *AssetResponse, request http.Header)
 	return err
 }
 
-func putAssetRange(ctx echo.Context, header http.Header, body io.Reader, request http.Header) error {
+func putAssetRange(ctx *echo.Context, header http.Header, body io.Reader, request http.Header) error {
 	size, err := strconv.ParseInt(header.Get(echo.HeaderContentLength), 10, 64)
 	if err != nil {
 		size = -1

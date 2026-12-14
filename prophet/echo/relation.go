@@ -3,17 +3,18 @@ package echo
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/errorsx"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/respond"
 	sdb "github.com/nimling/samna-auth-middleware/v2/prophet/sdb"
 	"github.com/nimling/samna-auth-middleware/v2/utils"
 )
 
-func GetRelations(ctx echo.Context) error {
+func GetRelations(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	if _, err := utils.ValidateQueryParams(ctx, true, []string{}); err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
@@ -26,13 +27,13 @@ func GetRelations(ctx echo.Context) error {
 		Where("?TableAlias.sa_deleted_at IS NULL").
 		OrderExpr("?TableAlias.priority DESC, ?TableAlias.used_at DESC NULLS LAST").
 		Scan(ctx.Request().Context()); err != nil {
-		ctx.Logger().Errorf("GetRelations: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetRelations: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	return respond.JSON(ctx, http.StatusOK, relations, len(relations))
 }
 
-func GetRelation(ctx echo.Context) error {
+func GetRelation(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	relationID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -45,7 +46,7 @@ func GetRelation(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, relation, 1)
 }
 
-func PostRelation(ctx echo.Context) error {
+func PostRelation(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	relation := &UserRelation{}
 	if err := relation.Bind(ctx); err != nil {
@@ -62,7 +63,7 @@ func PostRelation(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusCreated, created, 1)
 }
 
-func PutRelation(ctx echo.Context) error {
+func PutRelation(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	relationID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -87,7 +88,7 @@ func PutRelation(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, final, 1)
 }
 
-func DeleteRelation(ctx echo.Context) error {
+func DeleteRelation(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	relationID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -100,7 +101,7 @@ func DeleteRelation(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, relation, 1)
 }
 
-func getRelation(ctx echo.Context, relationID, appID uuid.UUID) (*UserRelation, error) {
+func getRelation(ctx *echo.Context, relationID, appID uuid.UUID) (*UserRelation, error) {
 	var relation UserRelation
 	err := sdb.Instance().NewSelect().
 		Model(&relation).
@@ -114,25 +115,25 @@ func getRelation(ctx echo.Context, relationID, appID uuid.UUID) (*UserRelation, 
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, errorsx.ErrNotFound
 		}
-		ctx.Logger().Errorf("getRelation: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("getRelation: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 	return &relation, nil
 }
 
-func postRelation(ctx echo.Context, relation *UserRelation) (*UserRelation, error) {
+func postRelation(ctx *echo.Context, relation *UserRelation) (*UserRelation, error) {
 	var created UserRelation
 	if _, err := sdb.Instance().NewInsert().
 		Model(relation).
 		Returning("*").
 		Exec(ctx.Request().Context(), &created); err != nil {
-		ctx.Logger().Errorf("postRelation: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("postRelation: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 	return &created, nil
 }
 
-func putRelation(ctx echo.Context, relation *UserRelation, appID uuid.UUID) error {
+func putRelation(ctx *echo.Context, relation *UserRelation, appID uuid.UUID) error {
 	columns := make([]string, 0, 7)
 	for key, column := range map[string]string{
 		"description": "description", "object_type": "object_type", "object_id": "object_id",
@@ -154,7 +155,7 @@ func putRelation(ctx echo.Context, relation *UserRelation, appID uuid.UUID) erro
 		Returning("*").
 		Exec(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Errorf("putRelation: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("putRelation: %v", err))
 		return errorsx.ErrDbUnexpected
 	}
 	affected, err := res.RowsAffected()
@@ -167,7 +168,7 @@ func putRelation(ctx echo.Context, relation *UserRelation, appID uuid.UUID) erro
 	return nil
 }
 
-func deleteRelation(ctx echo.Context, relationID, appID uuid.UUID) (*UserRelation, error) {
+func deleteRelation(ctx *echo.Context, relationID, appID uuid.UUID) (*UserRelation, error) {
 	var relation UserRelation
 	res, err := sdb.Instance().NewUpdate().
 		Model(&relation).
@@ -178,7 +179,7 @@ func deleteRelation(ctx echo.Context, relationID, appID uuid.UUID) (*UserRelatio
 		Returning("*").
 		Exec(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Errorf("deleteRelation: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("deleteRelation: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 	affected, err := res.RowsAffected()

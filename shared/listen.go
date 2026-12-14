@@ -3,6 +3,7 @@ package shared
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -63,7 +64,7 @@ func (l *listen) open(d *DB) error {
 	var self atomic.Pointer[pq.Listener]
 	listener := pq.NewListener(dsn, time.Second, time.Minute, func(event pq.ListenerEventType, err error) {
 		if err != nil {
-			d.Logger.Errorf("listener: %v", err)
+			d.Logger.Error(fmt.Sprintf("listener: %v", err))
 		}
 		if d.entra && event == pq.ListenerEventConnectionAttemptFailed {
 			if failed := self.Load(); failed != nil {
@@ -88,13 +89,13 @@ func (l *listen) renew(d *DB, failed *pq.Listener) {
 	read := l.read
 	if err := l.open(d); err != nil {
 		l.mu.Unlock()
-		d.Logger.Errorf("listener: %v", err)
+		d.Logger.Error(fmt.Sprintf("listener: %v", err))
 		time.AfterFunc(time.Minute, func() { l.renew(d, failed) })
 		return
 	}
 	for channel := range l.subs {
 		if err := l.listener.Listen(channel); err != nil && !errors.Is(err, pq.ErrChannelAlreadyOpen) {
-			d.Logger.Errorf("listener: listen %s: %v", channel, err)
+			d.Logger.Error(fmt.Sprintf("listener: listen %s: %v", channel, err))
 		}
 	}
 	l.mu.Unlock()
@@ -109,7 +110,7 @@ func (l *listen) unlisten(d *DB, channel string, ch chan *pq.Notification) {
 		delete(l.subs, channel)
 		if l.listener != nil {
 			if err := l.listener.Unlisten(channel); err != nil {
-				d.Logger.Errorf("listener: unlisten %s: %v", channel, err)
+				d.Logger.Error(fmt.Sprintf("listener: unlisten %s: %v", channel, err))
 			}
 		}
 	}
@@ -150,7 +151,7 @@ func (l *listen) readLoop(d *DB, listener *pq.Listener, read chan struct{}) {
 		case <-ticker.C:
 			go func() {
 				if err := listener.Ping(); err != nil {
-					d.Logger.Errorf("listener ping: %v", err)
+					d.Logger.Error(fmt.Sprintf("listener ping: %v", err))
 				}
 			}()
 		}
@@ -169,7 +170,7 @@ func (l *listen) push(d *DB, n *pq.Notification) {
 			case ch <- n:
 			default:
 				if n != nil {
-					d.Logger.Errorf("listener: %s subscriber full, dropped", channel)
+					d.Logger.Error(fmt.Sprintf("listener: %s subscriber full, dropped", channel))
 				}
 			}
 		}

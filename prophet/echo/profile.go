@@ -2,28 +2,29 @@ package echo
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/respond"
 
 	sdb "github.com/nimling/samna-auth-middleware/v2/prophet/sdb"
 	"github.com/nimling/samna-auth-middleware/v2/shared"
 )
 
-func respondProfileError(ctx echo.Context, err error) error {
+func respondProfileError(ctx *echo.Context, err error) error {
 	switch {
 	case errors.Is(err, shared.ErrNotFound):
 		return respond.Error(ctx, http.StatusNotFound, "Not found")
 	case errors.Is(err, shared.ErrBadProfileItem):
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
 	}
-	ctx.Logger().Errorf("profile: %v", err)
+	ctx.Logger().Error(fmt.Sprintf("profile: %v", err))
 	return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 }
 
-func PutProfileItem(ctx echo.Context) error {
+func PutProfileItem(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	var body shared.BodySamProfileItem
 	if err := ctx.Bind(&body); err != nil {
@@ -39,7 +40,7 @@ func PutProfileItem(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, profile, 1)
 }
 
-func DeleteProfileItem(ctx echo.Context) error {
+func DeleteProfileItem(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	var body shared.BodySamProfileItemKey
 	if err := ctx.Bind(&body); err != nil {
@@ -55,7 +56,7 @@ func DeleteProfileItem(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, profile, 1)
 }
 
-func respondUserNameError(ctx echo.Context, err error) error {
+func respondUserNameError(ctx *echo.Context, err error) error {
 	switch {
 	case errors.Is(err, shared.ErrNotFound):
 		return respond.Error(ctx, http.StatusNotFound, "Not found")
@@ -64,11 +65,11 @@ func respondUserNameError(ctx echo.Context, err error) error {
 	case errors.Is(err, shared.ErrUserNameTaken):
 		return respond.Error(ctx, http.StatusConflict, err.Error())
 	}
-	ctx.Logger().Errorf("user name: %v", err)
+	ctx.Logger().Error(fmt.Sprintf("user name: %v", err))
 	return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 }
 
-func GetUserNameAvailable(ctx echo.Context) error {
+func GetUserNameAvailable(ctx *echo.Context) error {
 	available, err := sdb.GetUserNameAvailable(ctx.Request().Context(), ctx.QueryParam("user_name"))
 	if err != nil {
 		return respondUserNameError(ctx, err)
@@ -76,7 +77,7 @@ func GetUserNameAvailable(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, available, 1)
 }
 
-func PutUserName(ctx echo.Context) error {
+func PutUserName(ctx *echo.Context) error {
 	var body shared.BodySamUserName
 	if err := ctx.Bind(&body); err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "invalid json body")

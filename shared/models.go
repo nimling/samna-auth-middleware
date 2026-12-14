@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/nimling/nimbody"
+	"github.com/nimling/nimbody/v2"
 	"github.com/nimling/samna-auth-middleware/v2/client"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/jsonx"
 	"github.com/nimling/samna-auth-middleware/v2/utils"

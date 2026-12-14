@@ -7,7 +7,7 @@ import (
 	"net/http"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/errorsx"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/respond"
 	sdb "github.com/nimling/samna-auth-middleware/v2/prophet/sdb"
@@ -16,7 +16,7 @@ import (
 
 const appCostColumns = `id, module, kind, period_start, period_end, quantity, unit, unit_price, amount, currency, ref, supersedes_id, status, schema, detail, sa_owner_id, sa_created_by, sa_deleted_at, sa_created_at, sa_updated_at`
 
-func PostAppCost(ctx echo.Context) error {
+func PostAppCost(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	input := &shared.AppCostInput{}
 	if err := input.Bind(ctx); err != nil {
@@ -59,7 +59,7 @@ func PostAppCost(ctx echo.Context) error {
 		Set("sa_created_by = EXCLUDED.sa_created_by").
 		Returning(appCostColumns).
 		Exec(ctx.Request().Context()); err != nil {
-		ctx.Logger().Errorf("PostAppCost: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PostAppCost: %v", err))
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
 	status := http.StatusOK
@@ -69,7 +69,7 @@ func PostAppCost(ctx echo.Context) error {
 	return respond.JSON(ctx, status, cost, 1)
 }
 
-func PutAppCost(ctx echo.Context) error {
+func PutAppCost(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	costID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -106,13 +106,13 @@ func PutAppCost(ctx echo.Context) error {
 		Where("sa_deleted_at IS NULL").
 		Returning(appCostColumns).
 		Exec(ctx.Request().Context()); err != nil {
-		ctx.Logger().Errorf("PutAppCost: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PutAppCost: %v", err))
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
 	return respond.JSON(ctx, http.StatusOK, cost, 1)
 }
 
-func DeleteAppCost(ctx echo.Context) error {
+func DeleteAppCost(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	costID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -130,13 +130,13 @@ func DeleteAppCost(ctx echo.Context) error {
 		Where("sa_deleted_at IS NULL").
 		Returning(appCostColumns).
 		Exec(ctx.Request().Context()); err != nil {
-		ctx.Logger().Errorf("DeleteAppCost: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("DeleteAppCost: %v", err))
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
 	return respond.JSON(ctx, http.StatusOK, cost, 1)
 }
 
-func getAppCostOwner(ctx echo.Context, appID uuid.UUID, createdBy *uuid.UUID, stamped bool) (uuid.UUID, error) {
+func getAppCostOwner(ctx *echo.Context, appID uuid.UUID, createdBy *uuid.UUID, stamped bool) (uuid.UUID, error) {
 	if createdBy == nil || *createdBy == uuid.Nil {
 		return uuid.Nil, errorsx.ErrForbidden
 	}
@@ -167,7 +167,7 @@ func getAppCostOwner(ctx echo.Context, appID uuid.UUID, createdBy *uuid.UUID, st
 	return owner, nil
 }
 
-func getAppCostSuperseded(ctx echo.Context, appID, supersededID uuid.UUID, ref string) error {
+func getAppCostSuperseded(ctx *echo.Context, appID, supersededID uuid.UUID, ref string) error {
 	var supersededRef string
 	if err := sdb.Instance().NewRaw(`SELECT ref FROM claimius.app_cost WHERE id = ? AND app_id = ? AND sa_deleted_at IS NULL`, supersededID, appID).
 		Scan(ctx.Request().Context(), &supersededRef); err != nil {
@@ -182,7 +182,7 @@ func getAppCostSuperseded(ctx echo.Context, appID, supersededID uuid.UUID, ref s
 	return nil
 }
 
-func getAppCostWritable(ctx echo.Context, appID, costID uuid.UUID) (*shared.AppCost, error) {
+func getAppCostWritable(ctx *echo.Context, appID, costID uuid.UUID) (*shared.AppCost, error) {
 	cost := &shared.AppCost{}
 	if err := sdb.Instance().DB.NewSelect().
 		Model(cost).

@@ -20,7 +20,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/client"
 	"github.com/nimling/samna-auth-middleware/v2/utils"
 )
@@ -82,7 +82,7 @@ func getAssetTestToken(t *testing.T, key *rsa.PrivateKey, kid, audience, clientI
 	return signed
 }
 
-func getAssetTestRequest(t *testing.T, assetID uuid.UUID, token string, header map[string]string) (echo.Context, *httptest.ResponseRecorder) {
+func getAssetTestRequest(t *testing.T, assetID uuid.UUID, token string, header map[string]string) (*echo.Context, *httptest.ResponseRecorder) {
 	t.Helper()
 	e := echo.New()
 	req := httptest.NewRequest(http.MethodGet, "/api/auth/asset/"+assetID.String()+"/data", nil)
@@ -94,8 +94,7 @@ func getAssetTestRequest(t *testing.T, assetID uuid.UUID, token string, header m
 	}
 	rec := httptest.NewRecorder()
 	ctx := e.NewContext(req, rec)
-	ctx.SetParamNames("id")
-	ctx.SetParamValues(assetID.String())
+	ctx.SetPathValues(echo.PathValues{{Name: "id", Value: assetID.String()}})
 	return ctx, rec
 }
 
@@ -194,7 +193,7 @@ func getAssetTestProphet(t *testing.T, answer func(w http.ResponseWriter, r *htt
 	return &calls
 }
 
-func getAssetTestReader(header map[string]string) (echo.Context, *httptest.ResponseRecorder) {
+func getAssetTestReader(header map[string]string) (*echo.Context, *httptest.ResponseRecorder) {
 	e := echo.New()
 	req := httptest.NewRequest(http.MethodGet, "/api/asset/x/data", nil)
 	for k, v := range header {

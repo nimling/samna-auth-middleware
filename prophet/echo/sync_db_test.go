@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/client"
 	pecho "github.com/nimling/samna-auth-middleware/v2/prophet/echo"
 	psdb "github.com/nimling/samna-auth-middleware/v2/prophet/sdb"
@@ -44,8 +44,7 @@ func getSyncPage(appID uuid.UUID, seq client.SyncCursor, query string) *httptest
 	req := httptest.NewRequest(http.MethodGet, "/?"+query, nil)
 	rec := httptest.NewRecorder()
 	ctx := e.NewContext(req, rec)
-	ctx.SetParamNames("cursor")
-	ctx.SetParamValues(seq.String())
+	ctx.SetPathValues(echo.PathValues{{Name: "cursor", Value: seq.String()}})
 	ctx.Set("app_id", appID)
 	ctx.Set("request_id", uuid.New())
 	_ = pecho.GetSyncEvents(ctx)
@@ -76,8 +75,7 @@ func TestSyncSeqAnswersAWriteWithTheAppsSequence(t *testing.T) {
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
 	rec := httptest.NewRecorder()
 	ctx := e.NewContext(req, rec)
-	ctx.SetParamNames("claim_id", "id")
-	ctx.SetParamValues(claimID.String(), grantID.String())
+	ctx.SetPathValues(echo.PathValues{{Name: "claim_id", Value: claimID.String()}, {Name: "id", Value: grantID.String()}})
 	ctx.Set("app_id", appID)
 	ctx.Set("request_id", uuid.New())
 	if err := smw.SyncSeq(pecho.PatchClaimUser)(ctx); err != nil || rec.Code != http.StatusOK {
@@ -103,7 +101,7 @@ func TestSyncSeqAnswersAWriteWithTheAppsSequence(t *testing.T) {
 	read := httptest.NewRecorder()
 	readCtx := e.NewContext(httptest.NewRequest(http.MethodGet, "/", nil), read)
 	readCtx.Set("app_id", appID)
-	if err := smw.SyncSeq(func(c echo.Context) error { return c.NoContent(http.StatusOK) })(readCtx); err != nil {
+	if err := smw.SyncSeq(func(c *echo.Context) error { return c.NoContent(http.StatusOK) })(readCtx); err != nil {
 		t.Fatalf("read: %v", err)
 	}
 	if read.Header().Get(client.HeaderSyncSeq) != "" {
@@ -239,7 +237,7 @@ func TestAppHomeRefusesAWriteForAnAppAnotherProphetDecides(t *testing.T) {
 		c := echo.New().NewContext(httptest.NewRequest(method, "/", nil), rec)
 		c.Set("app_id", app)
 		c.Set("request_id", uuid.New())
-		_ = smw.AppHome(func(c echo.Context) error { reached = true; return c.NoContent(http.StatusOK) })(c)
+		_ = smw.AppHome(func(c *echo.Context) error { reached = true; return c.NoContent(http.StatusOK) })(c)
 		return rec, reached
 	}
 

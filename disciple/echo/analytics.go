@@ -2,12 +2,13 @@ package echo
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 
 	"github.com/nimling/samna-auth-middleware/v2/analytics"
 	"github.com/nimling/samna-auth-middleware/v2/client"
@@ -15,7 +16,7 @@ import (
 	"github.com/nimling/samna-auth-middleware/v2/shared"
 )
 
-func forwardContext(ctx echo.Context) client.Forward {
+func forwardContext(ctx *echo.Context) client.Forward {
 	f := client.Forward{
 		IP:        ctx.RealIP(),
 		UserAgent: ctx.Request().UserAgent(),
@@ -26,13 +27,13 @@ func forwardContext(ctx echo.Context) client.Forward {
 	return f
 }
 
-func GetConsent(ctx echo.Context) error {
+func GetConsent(ctx *echo.Context) error {
 	id := analytics.AnonymousID(ctx)
 
 	var state shared.ConsentState
 	forwarded := client.WithForward(ctx.Request().Context(), forwardContext(ctx))
 	if err := client.Get(forwarded, "consent?anonymous_id="+url.QueryEscape(id), &state); err != nil {
-		ctx.Logger().Errorf("GetConsent: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetConsent: %v", err))
 		return respondError(ctx, http.StatusServiceUnavailable, "Consent service unavailable")
 	}
 	if state.AnonymousID == "" {
@@ -41,7 +42,7 @@ func GetConsent(ctx echo.Context) error {
 	return respondJSON(ctx, http.StatusOK, state, 1)
 }
 
-func PostConsent(ctx echo.Context) error {
+func PostConsent(ctx *echo.Context) error {
 	var body shared.ConsentRequest
 	if err := ctx.Bind(&body); err != nil {
 		return respondError(ctx, http.StatusBadRequest, "Bad request")
@@ -54,43 +55,43 @@ func PostConsent(ctx echo.Context) error {
 	var state shared.ConsentState
 	forwarded := client.WithForward(ctx.Request().Context(), forwardContext(ctx))
 	if err := client.Post(forwarded, "consent", body, &state); err != nil {
-		ctx.Logger().Errorf("PostConsent: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PostConsent: %v", err))
 		return respondError(ctx, http.StatusBadGateway, "Consent service unavailable")
 	}
 	return respondJSON(ctx, http.StatusOK, state, 1)
 }
 
-func analyticsGranted(ctx echo.Context, anonymousID string) bool {
+func analyticsGranted(ctx *echo.Context, anonymousID string) bool {
 	var state shared.ConsentState
 	forwarded := client.WithForward(ctx.Request().Context(), forwardContext(ctx))
 	if err := client.Get(forwarded, "consent?anonymous_id="+url.QueryEscape(anonymousID), &state); err != nil {
-		ctx.Logger().Errorf("consent: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("consent: %v", err))
 		return false
 	}
 	return state.Categories.Analytics
 }
 
-func forwardedUser(ctx echo.Context) *uuid.UUID {
+func forwardedUser(ctx *echo.Context) *uuid.UUID {
 	if id, ok := ctx.Get("user_id").(uuid.UUID); ok && id != uuid.Nil {
 		return &id
 	}
 	return nil
 }
 
-func captureDB(ctx echo.Context) (*shared.DB, uuid.UUID) {
+func captureDB(ctx *echo.Context) (*shared.DB, uuid.UUID) {
 	db := sdb.Instance()
 	if db == nil {
 		return nil, uuid.Nil
 	}
 	app, err := db.DB.GetApp(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Errorf("capture app: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("capture app: %v", err))
 		return db.DB, uuid.Nil
 	}
 	return db.DB, app.OwnerID
 }
 
-func PostAnalytics(ctx echo.Context) error {
+func PostAnalytics(ctx *echo.Context) error {
 	var body shared.AnalyticsBatch
 	if err := ctx.Bind(&body); err != nil {
 		return ctx.NoContent(http.StatusNoContent)
@@ -111,7 +112,7 @@ func PostAnalytics(ctx echo.Context) error {
 	return ctx.NoContent(http.StatusNoContent)
 }
 
-func PostAnalyticsCapture(ctx echo.Context) error {
+func PostAnalyticsCapture(ctx *echo.Context) error {
 	path := ctx.QueryParam("path")
 	if path == "" {
 		return ctx.NoContent(http.StatusNoContent)

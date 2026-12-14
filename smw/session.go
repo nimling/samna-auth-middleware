@@ -10,13 +10,13 @@ import (
 	"slices"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/client"
 	"github.com/nimling/samna-auth-middleware/v2/shared"
 	"github.com/nimling/samna-auth-middleware/v2/utils"
 )
 
-func cookieValues(ctx echo.Context, name string) []string {
+func cookieValues(ctx *echo.Context, name string) []string {
 	values := make([]string, 0, 2)
 	for _, cookie := range ctx.Request().Cookies() {
 		if cookie.Name == name && cookie.Value != "" {
@@ -26,7 +26,7 @@ func cookieValues(ctx echo.Context, name string) []string {
 	return values
 }
 
-func authenticateCookie(ctx echo.Context, config *AuthMiddlewareConfig, keyFunc jwt.Keyfunc) error {
+func authenticateCookie(ctx *echo.Context, config *AuthMiddlewareConfig, keyFunc jwt.Keyfunc) error {
 	accessValues := cookieValues(ctx, accessTokenCookieKey)
 	refreshValues := cookieValues(ctx, refreshTokenCookieKey)
 
@@ -50,7 +50,7 @@ func authenticateCookie(ctx echo.Context, config *AuthMiddlewareConfig, keyFunc 
 		accessErr = vldErr
 	}
 	if accessErr != nil && !errors.Is(accessErr, ErrorTokenExpired) && len(refreshValues) == 0 {
-		ctx.Logger().Errorf("Failed to validate the cookie access_token: %v", accessErr)
+		ctx.Logger().Error(fmt.Sprintf("Failed to validate the cookie access_token: %v", accessErr))
 		utils.ClearCookie(ctx, accessTokenCookieKey)
 		utils.ClearCookie(ctx, refreshTokenCookieKey)
 		utils.ClearCookie(ctx, csrfTokenCookieKey)
@@ -59,7 +59,7 @@ func authenticateCookie(ctx echo.Context, config *AuthMiddlewareConfig, keyFunc 
 
 	tokens, err := refreshTokens(ctx, *config)
 	if err != nil {
-		ctx.Logger().Warnf("Failed to refresh tokens: %v", err)
+		ctx.Logger().Warn(fmt.Sprintf("Failed to refresh tokens: %v", err))
 		if errors.Is(err, client.ErrUnauthorized) {
 			utils.ClearCookie(ctx, accessTokenCookieKey)
 			utils.ClearCookie(ctx, refreshTokenCookieKey)
@@ -71,7 +71,7 @@ func authenticateCookie(ctx echo.Context, config *AuthMiddlewareConfig, keyFunc 
 
 	claims, err := claimsFromTokenUnsafe(tokens.AccessToken)
 	if err != nil {
-		ctx.Logger().Errorf("Failed to parse the refreshed token claims: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("Failed to parse the refreshed token claims: %v", err))
 		return fmt.Errorf("parse refreshed token claims: %w", err)
 	}
 
@@ -81,7 +81,7 @@ func authenticateCookie(ctx echo.Context, config *AuthMiddlewareConfig, keyFunc 
 	return nil
 }
 
-func enforceCSRF(ctx echo.Context) error {
+func enforceCSRF(ctx *echo.Context) error {
 	method := ctx.Request().Method
 	if method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions {
 		return nil
@@ -111,10 +111,10 @@ func generateCSRFToken() (string, error) {
 	return base64.URLEncoding.EncodeToString(b), nil
 }
 
-func WriteCSRFCookie(ctx echo.Context) {
+func WriteCSRFCookie(ctx *echo.Context) {
 	token, err := generateCSRFToken()
 	if err != nil {
-		ctx.Logger().Errorf("Failed to generate CSRF token: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("Failed to generate CSRF token: %v", err))
 		return
 	}
 	utils.WritePublicCookie(ctx, &http.Cookie{
@@ -125,7 +125,7 @@ func WriteCSRFCookie(ctx echo.Context) {
 	})
 }
 
-func refreshTokens(ctx echo.Context, config AuthMiddlewareConfig) (*client.ResponseToken, error) {
+func refreshTokens(ctx *echo.Context, config AuthMiddlewareConfig) (*client.ResponseToken, error) {
 	values := cookieValues(ctx, refreshTokenCookieKey)
 	if len(values) == 0 {
 		return nil, fmt.Errorf("refresh token from cookie is empty: %w", ErrorUnauthorized)
@@ -169,7 +169,7 @@ func refreshTokens(ctx echo.Context, config AuthMiddlewareConfig) (*client.Respo
 }
 
 func InitiateMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(ctx echo.Context) error {
+	return func(ctx *echo.Context) error {
 		if origin := ctx.Request().Header.Get(echo.HeaderOrigin); origin != "" {
 			if initiate, err := shared.GetOriginInitiateApp(ctx.Request().Context(), origin); err == nil {
 				ctx.Set(utils.CookieScopeKey, initiate.GetCookieScope())

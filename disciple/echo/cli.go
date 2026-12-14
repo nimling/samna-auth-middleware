@@ -3,13 +3,14 @@ package echo
 import (
 	_ "embed"
 	"errors"
+	"fmt"
 	"html/template"
 	"net"
 	"net/http"
 	"net/url"
 	"regexp"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/client"
 	"github.com/nimling/samna-auth-middleware/v2/utils"
 )
@@ -55,7 +56,7 @@ type TemplateCliCode struct {
 	Code string
 }
 
-func PostCliToken(ctx echo.Context) error {
+func PostCliToken(ctx *echo.Context) error {
 	if utils.GetDebugMode() != utils.DebugModeNone {
 		return respondOAuthError(ctx, http.StatusBadRequest, "invalid_request", cliDebugRefusal)
 	}
@@ -66,7 +67,7 @@ func PostCliToken(ctx echo.Context) error {
 	secret := utils.Cfg().AppSecret
 	tokenURL, err := client.TokenURLFor(slug)
 	if err != nil {
-		ctx.Logger().Errorf("PostCliToken url: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PostCliToken url: %v", err))
 		return respondOAuthError(ctx, http.StatusInternalServerError, "server_error", "")
 	}
 
@@ -84,7 +85,7 @@ func PostCliToken(ctx echo.Context) error {
 		if errors.As(err, &tokenErr) && tokenErr.Status < http.StatusInternalServerError && tokenErr.Code != "invalid_client" {
 			return respondOAuthError(ctx, http.StatusBadRequest, tokenErr.Code, tokenErr.Description)
 		}
-		ctx.Logger().Errorf("PostCliToken: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PostCliToken: %v", err))
 		return respondOAuthError(ctx, http.StatusBadGateway, "server_error", "")
 	}
 
@@ -98,7 +99,7 @@ func PostCliToken(ctx echo.Context) error {
 	})
 }
 
-func PostCliRevoke(ctx echo.Context) error {
+func PostCliRevoke(ctx *echo.Context) error {
 	if err := ctx.Request().ParseForm(); err != nil {
 		return respondOAuthError(ctx, http.StatusBadRequest, "invalid_request", "malformed revocation request")
 	}
@@ -109,11 +110,11 @@ func PostCliRevoke(ctx echo.Context) error {
 	slug := utils.Cfg().AppSlug
 	revokeURL, err := client.RevokeURLFor(slug)
 	if err != nil {
-		ctx.Logger().Errorf("PostCliRevoke url: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PostCliRevoke url: %v", err))
 		return respondOAuthError(ctx, http.StatusInternalServerError, "server_error", "")
 	}
 	if err := client.PostRevoke(ctx.Request().Context(), revokeURL, slug, utils.Cfg().AppSecret, token); err != nil {
-		ctx.Logger().Errorf("PostCliRevoke: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PostCliRevoke: %v", err))
 		return respondOAuthError(ctx, http.StatusServiceUnavailable, "temporarily_unavailable", "")
 	}
 	return ctx.NoContent(http.StatusOK)
@@ -155,7 +156,7 @@ func getCliLoopback(redirect string) (*url.URL, bool) {
 	return target, true
 }
 
-func respondCliCode(ctx echo.Context, target string, code string) error {
+func respondCliCode(ctx *echo.Context, target string, code string) error {
 	setNoStore(ctx)
 	if target != cliTargetPaste {
 		loopback, ok := getCliLoopback(target)
@@ -177,12 +178,12 @@ func respondCliCode(ctx echo.Context, target string, code string) error {
 	return cliCodeTemplate.Execute(ctx.Response(), TemplateCliCode{App: utils.Cfg().AppSlug, Code: code})
 }
 
-func respondOAuthError(ctx echo.Context, status int, code string, description string) error {
+func respondOAuthError(ctx *echo.Context, status int, code string, description string) error {
 	setNoStore(ctx)
 	return ctx.JSON(status, ResponseOAuthError{Error: code, ErrorDescription: description})
 }
 
-func setNoStore(ctx echo.Context) {
+func setNoStore(ctx *echo.Context) {
 	ctx.Response().Header().Set("Cache-Control", "no-store")
 	ctx.Response().Header().Set("Pragma", "no-cache")
 }

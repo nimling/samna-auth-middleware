@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	sam "github.com/nimling/samna-auth-middleware/v2/disciple/sam"
 	sdb "github.com/nimling/samna-auth-middleware/v2/disciple/sdb"
 	"github.com/nimling/samna-auth-middleware/v2/notification"
@@ -78,7 +78,7 @@ func TestEndStreamsEndsAnOpenStreamBeforeTheRunnerEnds(t *testing.T) {
 		t.Fatalf("init: %v", err)
 	}
 	e := echo.New()
-	e.GET("/", func(c echo.Context) error { return notification.Stream(c, uuid.New()) })
+	e.GET("/", func(c *echo.Context) error { return notification.Stream(c, uuid.New()) })
 	server := httptest.NewServer(e)
 	defer server.Close()
 	res, err := http.Get(server.URL)

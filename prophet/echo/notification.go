@@ -1,11 +1,12 @@
 package echo
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/uptrace/bun"
 
 	"github.com/nimling/samna-auth-middleware/v2/notification"
@@ -14,7 +15,7 @@ import (
 	"github.com/nimling/samna-auth-middleware/v2/shared"
 )
 
-func GetNotifications(ctx echo.Context) error {
+func GetNotifications(ctx *echo.Context) error {
 	userID, ok := ctx.Get("user_id").(uuid.UUID)
 	if !ok || userID == uuid.Nil {
 		return respond.Error(ctx, http.StatusUnauthorized, "Unauthorized")
@@ -33,21 +34,21 @@ func GetNotifications(ctx echo.Context) error {
 		q = q.Where("app_id = ?", appID)
 	}
 	if err := q.Scan(ctx.Request().Context()); err != nil {
-		ctx.Logger().Errorf("GetNotifications: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetNotifications: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	return respond.JSON(ctx, http.StatusOK, items, len(items))
 }
 
-func PutNotificationRead(ctx echo.Context) error {
+func PutNotificationRead(ctx *echo.Context) error {
 	return setNotificationTime(ctx, "read_at")
 }
 
-func PutNotificationClosed(ctx echo.Context) error {
+func PutNotificationClosed(ctx *echo.Context) error {
 	return setNotificationTime(ctx, "closed_at")
 }
 
-func DeleteNotification(ctx echo.Context) error {
+func DeleteNotification(ctx *echo.Context) error {
 	userID, ok := ctx.Get("user_id").(uuid.UUID)
 	if !ok || userID == uuid.Nil {
 		return respond.Error(ctx, http.StatusUnauthorized, "Unauthorized")
@@ -68,7 +69,7 @@ func DeleteNotification(ctx echo.Context) error {
 	}
 	res, err := q.Exec(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Errorf("DeleteNotification: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("DeleteNotification: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	if affected, _ := res.RowsAffected(); affected == 0 {
@@ -77,7 +78,7 @@ func DeleteNotification(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, map[string]string{"id": id.String()}, 1)
 }
 
-func setNotificationTime(ctx echo.Context, column string) error {
+func setNotificationTime(ctx *echo.Context, column string) error {
 	userID, ok := ctx.Get("user_id").(uuid.UUID)
 	if !ok || userID == uuid.Nil {
 		return respond.Error(ctx, http.StatusUnauthorized, "Unauthorized")
@@ -99,7 +100,7 @@ func setNotificationTime(ctx echo.Context, column string) error {
 	}
 	res, err := q.Returning("*").Exec(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Errorf("setNotificationTime %s: %v", column, err)
+		ctx.Logger().Error(fmt.Sprintf("setNotificationTime %s: %v", column, err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	if affected, _ := res.RowsAffected(); affected == 0 {

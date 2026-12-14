@@ -5,12 +5,13 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/errorsx"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/respond"
 	sdb "github.com/nimling/samna-auth-middleware/v2/prophet/sdb"
@@ -66,7 +67,7 @@ type BodyUserTokenValidate struct {
 	ExternalID string `json:"external_id"`
 }
 
-func GetUsers(ctx echo.Context) error {
+func GetUsers(ctx *echo.Context) error {
 	appID := ctx.Get("app_id").(uuid.UUID)
 
 	params, err := utils.ValidateQueryParams(ctx, true, []string{"id", "email"})
@@ -94,17 +95,17 @@ func GetUsers(ctx echo.Context) error {
 
 	_, err = query.ScanAndCount(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "user list query failed")
 	}
 
 	return respond.JSON(ctx, http.StatusOK, users, len(users))
 }
 
-func GetUser(ctx echo.Context) error {
+func GetUser(ctx *echo.Context) error {
 	userID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
 	}
 
@@ -116,7 +117,7 @@ func GetUser(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, user, 1)
 }
 
-func GetUserAssets(ctx echo.Context) error {
+func GetUserAssets(ctx *echo.Context) error {
 	id, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "")
@@ -132,7 +133,7 @@ func GetUserAssets(ctx echo.Context) error {
 		Where("?TableAlias.sa_deleted_at IS NULL").
 		Scan(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "")
 	}
 
@@ -148,15 +149,15 @@ func GetUserAssets(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, assets, len(assets))
 }
 
-func GetUserClaims(ctx echo.Context) error {
+func GetUserClaims(ctx *echo.Context) error {
 	if err := respond.InitPagination(ctx, nil, nil); err != nil {
-		ctx.Logger().Warnf("Failed to init pagination: %v", err)
+		ctx.Logger().Warn(fmt.Sprintf("Failed to init pagination: %v", err))
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
 	}
 
 	userID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
-		ctx.Logger().Warnf("Invalid user ID param: %v", err)
+		ctx.Logger().Warn(fmt.Sprintf("Invalid user ID param: %v", err))
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
 	}
 
@@ -168,10 +169,10 @@ func GetUserClaims(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, claims, count)
 }
 
-func GetUserConnections(ctx echo.Context) error {
+func GetUserConnections(ctx *echo.Context) error {
 	userID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
 	}
 
@@ -183,7 +184,7 @@ func GetUserConnections(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, users, len(users))
 }
 
-func GetUserAudit(ctx echo.Context) error {
+func GetUserAudit(ctx *echo.Context) error {
 	objectID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "id must be a uuid")
@@ -202,7 +203,7 @@ func GetUserAudit(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, audits, len(audits))
 }
 
-func GetUserRelations(ctx echo.Context) error {
+func GetUserRelations(ctx *echo.Context) error {
 	targetUserID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "id must be a uuid")
@@ -216,7 +217,7 @@ func GetUserRelations(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, relations, len(relations))
 }
 
-func GetUserOrganizations(ctx echo.Context) error {
+func GetUserOrganizations(ctx *echo.Context) error {
 	userID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
@@ -228,7 +229,7 @@ func GetUserOrganizations(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, orgs, len(orgs))
 }
 
-func GetUserLocations(ctx echo.Context) error {
+func GetUserLocations(ctx *echo.Context) error {
 	userID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
@@ -240,7 +241,7 @@ func GetUserLocations(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, locations, len(locations))
 }
 
-func PostUser(ctx echo.Context) error {
+func PostUser(ctx *echo.Context) error {
 	var req BodyUser
 	if err := ctx.Bind(&req); err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "invalid json body")
@@ -277,14 +278,14 @@ func PostUser(ctx echo.Context) error {
 			"SELECT claimius.insert_user_claim(p_claim_id => ?, p_user_id => ?, p_sa_owner_id => ?, p_sa_created_by => ?, p_reason => ?)",
 			*req.ClaimID, user.UserID, req.OwnerID, req.CreatedBy, req.Reason,
 		).Exec(ctx.Request().Context()); err != nil {
-			ctx.Logger().Errorf("assign claim: %v", err)
+			ctx.Logger().Error(fmt.Sprintf("assign claim: %v", err))
 		}
 	}
 
 	return respond.JSON(ctx, http.StatusCreated, user, 1)
 }
 
-func PutUser(ctx echo.Context) error {
+func PutUser(ctx *echo.Context) error {
 
 	userID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -311,7 +312,7 @@ func PutUser(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, updUser, 1)
 }
 
-func DeleteUser(ctx echo.Context) error {
+func DeleteUser(ctx *echo.Context) error {
 
 	userID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -345,7 +346,7 @@ func DeleteUser(ctx echo.Context) error {
 		return err
 	})
 	if err != nil {
-		ctx.Logger().Errorf("DeleteUser: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("DeleteUser: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal Server Error")
 	}
 	if affected == 0 {
@@ -355,7 +356,7 @@ func DeleteUser(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, user, 1)
 }
 
-func PostUserToken(ctx echo.Context) error {
+func PostUserToken(ctx *echo.Context) error {
 	var req SamnaUserToken
 	if err := ctx.Bind(&req); err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
@@ -369,7 +370,7 @@ func PostUserToken(ctx echo.Context) error {
 
 	parsed, _, err := jwt.NewParser().ParseUnverified(req.Token, jwt.MapClaims{})
 	if err != nil {
-		ctx.Logger().Warnf("PostUserToken parse: %v", err)
+		ctx.Logger().Warn(fmt.Sprintf("PostUserToken parse: %v", err))
 		return respond.Error(ctx, http.StatusBadRequest, "invalid token")
 	}
 	claims, ok := parsed.Claims.(jwt.MapClaims)
@@ -401,7 +402,7 @@ func PostUserToken(ctx echo.Context) error {
 	return respond.JSON(ctx, status, user, 1)
 }
 
-func PostUserTokenValidate(ctx echo.Context) error {
+func PostUserTokenValidate(ctx *echo.Context) error {
 	appID := ctx.Get("app_id").(uuid.UUID)
 	if appID == uuid.Nil {
 		return respond.Error(ctx, http.StatusUnauthorized, "Unauthorized")
@@ -438,7 +439,7 @@ func PostUserTokenValidate(ctx echo.Context) error {
 		}
 		claimsJSON, merr := json.Marshal(claims)
 		if merr != nil {
-			ctx.Logger().Errorf("marshal token claims: %v", merr)
+			ctx.Logger().Error(fmt.Sprintf("marshal token claims: %v", merr))
 			return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 		}
 		err = sdb.Instance().NewRaw(
@@ -452,7 +453,7 @@ func PostUserTokenValidate(ctx echo.Context) error {
 		if errors.Is(err, sql.ErrNoRows) {
 			return respond.Error(ctx, http.StatusUnauthorized, "Unauthorized")
 		}
-		ctx.Logger().Errorf("validate token lookup: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("validate token lookup: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 
@@ -463,7 +464,7 @@ func PostUserTokenValidate(ctx echo.Context) error {
 		Where("sa_deleted_at IS NULL").
 		Limit(1).
 		Scan(ctx.Request().Context()); err != nil {
-		ctx.Logger().Errorf("validate token user: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("validate token user: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 
@@ -473,7 +474,7 @@ func PostUserTokenValidate(ctx echo.Context) error {
 	}{user, match.OwnerID}, 1)
 }
 
-func PostUserExternal(ctx echo.Context) error {
+func PostUserExternal(ctx *echo.Context) error {
 	var req SamnaUserExternal
 	if err := ctx.Bind(&req); err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
@@ -492,7 +493,7 @@ func PostUserExternal(ctx echo.Context) error {
 	return respond.JSON(ctx, status, user, 1)
 }
 
-func PostUserGuest(ctx echo.Context) error {
+func PostUserGuest(ctx *echo.Context) error {
 	var req SamnaUserGuest
 	if err := ctx.Bind(&req); err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
@@ -533,7 +534,7 @@ func PostUserGuest(ctx echo.Context) error {
 				return respond.Error(ctx, http.StatusForbidden, pgErr.Field('M'))
 			}
 		}
-		ctx.Logger().Errorf("insert_organization_guest: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("insert_organization_guest: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	var result struct {
@@ -541,7 +542,7 @@ func PostUserGuest(ctx echo.Context) error {
 		Created   bool       `json:"created"`
 	}
 	if err := json.Unmarshal(payload, &result); err != nil || result.SamnaUser == nil {
-		ctx.Logger().Errorf("unmarshal insert_organization_guest: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("unmarshal insert_organization_guest: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	status := http.StatusOK
@@ -551,7 +552,7 @@ func PostUserGuest(ctx echo.Context) error {
 	return respond.JSON(ctx, status, result.SamnaUser, 1)
 }
 
-func getUser(ctx echo.Context, userID uuid.UUID) (*SamnaUser, error) {
+func getUser(ctx *echo.Context, userID uuid.UUID) (*SamnaUser, error) {
 
 	var user SamnaUser
 	err := sdb.Instance().
@@ -565,14 +566,14 @@ func getUser(ctx echo.Context, userID uuid.UUID) (*SamnaUser, error) {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, errorsx.ErrNotFound
 		}
-		ctx.Logger().Errorf("getUser: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("getUser: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 
 	return &user, nil
 }
 
-func getUserConnections(ctx echo.Context, userID uuid.UUID) ([]*SamnaUser, error) {
+func getUserConnections(ctx *echo.Context, userID uuid.UUID) ([]*SamnaUser, error) {
 	appID := ctx.Get("app_id").(uuid.UUID)
 	users := make([]*SamnaUser, 0)
 	err := sdb.Instance().
@@ -587,13 +588,13 @@ func getUserConnections(ctx echo.Context, userID uuid.UUID) ([]*SamnaUser, error
 		if errors.Is(err, sql.ErrNoRows) {
 			return []*SamnaUser{}, nil
 		}
-		ctx.Logger().Errorf("getUserConnections: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("getUserConnections: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 	return users, nil
 }
 
-func getUserClaims(ctx echo.Context, userID uuid.UUID, paginate func(*bun.SelectQuery) *bun.SelectQuery) ([]Claim, int, error) {
+func getUserClaims(ctx *echo.Context, userID uuid.UUID, paginate func(*bun.SelectQuery) *bun.SelectQuery) ([]Claim, int, error) {
 	claims := make([]Claim, 0)
 	query := sdb.Instance().
 		NewSelect().
@@ -607,7 +608,7 @@ func getUserClaims(ctx echo.Context, userID uuid.UUID, paginate func(*bun.Select
 
 	count, err := query.Count(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Errorf("getUserClaims count: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("getUserClaims count: %v", err))
 		return nil, 0, errorsx.ErrDbUnexpected
 	}
 
@@ -616,14 +617,14 @@ func getUserClaims(ctx echo.Context, userID uuid.UUID, paginate func(*bun.Select
 	}
 
 	if err := query.Scan(ctx.Request().Context()); err != nil {
-		ctx.Logger().Errorf("getUserClaims scan: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("getUserClaims scan: %v", err))
 		return nil, 0, errorsx.ErrDbUnexpected
 	}
 
-	return claims, count, nil
+	return claims, int(count), nil
 }
 
-func getUserAudit(ctx echo.Context, objectType string, objectID *uuid.UUID, operation string) ([]Audit, error) {
+func getUserAudit(ctx *echo.Context, objectType string, objectID *uuid.UUID, operation string) ([]Audit, error) {
 	appID := ctx.Get("app_id").(uuid.UUID)
 
 	audits := make([]Audit, 0)
@@ -644,14 +645,14 @@ func getUserAudit(ctx echo.Context, objectType string, objectID *uuid.UUID, oper
 	}
 
 	if err := query.Scan(ctx.Request().Context()); err != nil {
-		ctx.Logger().Errorf("getUserAudit: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("getUserAudit: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 
 	return audits, nil
 }
 
-func getUserRelations(ctx echo.Context, userID uuid.UUID) ([]UserRelation, error) {
+func getUserRelations(ctx *echo.Context, userID uuid.UUID) ([]UserRelation, error) {
 	relations := make([]UserRelation, 0)
 	appID := ctx.Get("app_id").(uuid.UUID)
 	err := sdb.Instance().NewSelect().
@@ -663,13 +664,13 @@ func getUserRelations(ctx echo.Context, userID uuid.UUID) ([]UserRelation, error
 		OrderExpr("?TableAlias.priority DESC, ?TableAlias.used_at DESC NULLS LAST").
 		Scan(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Errorf("getUserRelations: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("getUserRelations: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 	return relations, nil
 }
 
-func getUserOrganizations(ctx echo.Context, userID uuid.UUID) ([]Organization, error) {
+func getUserOrganizations(ctx *echo.Context, userID uuid.UUID) ([]Organization, error) {
 	appID := ctx.Get("app_id").(uuid.UUID)
 	organizations := make([]Organization, 0)
 	err := sdb.Instance().NewSelect().
@@ -680,13 +681,13 @@ func getUserOrganizations(ctx echo.Context, userID uuid.UUID) ([]Organization, e
 		Where("EXISTS (SELECT 1 FROM claimius.user_object uo WHERE uo.object_id = organization.id AND uo.object_type = 'claimius.organization' AND uo.user_id = ?)", userID).
 		Scan(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Errorf("getUserOrganizations: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("getUserOrganizations: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 	return organizations, nil
 }
 
-func getUserLocations(ctx echo.Context, userID uuid.UUID) ([]Location, error) {
+func getUserLocations(ctx *echo.Context, userID uuid.UUID) ([]Location, error) {
 	appID := ctx.Get("app_id").(uuid.UUID)
 	locations := make([]Location, 0)
 	err := sdb.Instance().NewSelect().
@@ -697,13 +698,13 @@ func getUserLocations(ctx echo.Context, userID uuid.UUID) ([]Location, error) {
 		Where("EXISTS (SELECT 1 FROM claimius.user_object uo WHERE uo.object_id = location.id AND uo.object_type = 'claimius.location' AND uo.user_id = ?)", userID).
 		Scan(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Errorf("getUserLocations: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("getUserLocations: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 	return locations, nil
 }
 
-func postUser(ctx echo.Context, req BodyUser, userName string) (*SamnaUser, error) {
+func postUser(ctx *echo.Context, req BodyUser, userName string) (*SamnaUser, error) {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	var userID uuid.UUID
 	err := sdb.Instance().NewRaw(
@@ -715,7 +716,7 @@ func postUser(ctx echo.Context, req BodyUser, userName string) (*SamnaUser, erro
 		if errors.As(err, &pgErr) && pgErr.Field('C') == "23505" {
 			return nil, errorsx.ErrAlreadyExists
 		}
-		ctx.Logger().Errorf("upsert_app_user: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("upsert_app_user: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 
@@ -728,14 +729,14 @@ func postUser(ctx echo.Context, req BodyUser, userName string) (*SamnaUser, erro
 		Limit(1).
 		Scan(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Errorf("fetch samna_user: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("fetch samna_user: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 
 	return &user, nil
 }
 
-func putUser(ctx echo.Context, user *SamnaUser, ac *shared.AccessClaim) error {
+func putUser(ctx *echo.Context, user *SamnaUser, ac *shared.AccessClaim) error {
 	res, err := sdb.Instance().
 		NewUpdate().
 		Model(user).
@@ -746,13 +747,13 @@ func putUser(ctx echo.Context, user *SamnaUser, ac *shared.AccessClaim) error {
 		Returning("*").
 		Exec(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Errorf("putUser: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("putUser: %v", err))
 		return errorsx.ErrDbUnexpected
 	}
 
 	affected, err := res.RowsAffected()
 	if err != nil {
-		ctx.Logger().Errorf("putUser: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("putUser: %v", err))
 		return errorsx.ErrDbUnexpected
 	}
 
@@ -763,7 +764,7 @@ func putUser(ctx echo.Context, user *SamnaUser, ac *shared.AccessClaim) error {
 	return nil
 }
 
-func insertOrganizationUser(ctx echo.Context, createdBy, ownerID, claimID *uuid.UUID, user any, upsert bool, identity map[string]any, reason *string) (*SamnaUser, int, error) {
+func insertOrganizationUser(ctx *echo.Context, createdBy, ownerID, claimID *uuid.UUID, user any, upsert bool, identity map[string]any, reason *string) (*SamnaUser, int, error) {
 	appID := ctx.Get("app_id").(uuid.UUID)
 	if appID == uuid.Nil {
 		return nil, http.StatusUnauthorized, errors.New("Unauthorized")
@@ -811,7 +812,7 @@ func insertOrganizationUser(ctx echo.Context, createdBy, ownerID, claimID *uuid.
 				return nil, http.StatusBadRequest, errors.New(pgErr.Field('M'))
 			}
 		}
-		ctx.Logger().Errorf("insert_organization_user: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("insert_organization_user: %v", err))
 		return nil, http.StatusInternalServerError, errors.New("Internal server error")
 	}
 
@@ -820,7 +821,7 @@ func insertOrganizationUser(ctx echo.Context, createdBy, ownerID, claimID *uuid.
 		Created   bool       `json:"created"`
 	}
 	if err := json.Unmarshal(payload, &result); err != nil || result.SamnaUser == nil {
-		ctx.Logger().Errorf("unmarshal insert_organization_user: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("unmarshal insert_organization_user: %v", err))
 		return nil, http.StatusInternalServerError, errors.New("Internal server error")
 	}
 	status := http.StatusOK

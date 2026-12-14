@@ -3,6 +3,7 @@ package notification
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/lib/pq"
@@ -24,7 +25,7 @@ func (r *runner) dispatch(ctx context.Context, payload string) {
 		ID     uuid.UUID `json:"id"`
 	}
 	if err := json.Unmarshal([]byte(payload), &msg); err != nil {
-		r.logger.Errorf("notification dispatch decode: %v", err)
+		r.logger.Error(fmt.Sprintf("notification dispatch decode: %v", err))
 		return
 	}
 	if !r.hub.has(msg.UserID) {
@@ -37,12 +38,12 @@ func (r *runner) dispatch(ctx context.Context, payload string) {
 		Where("sa_deleted_at IS NULL").
 		Limit(1).
 		Scan(ctx); err != nil {
-		r.logger.Errorf("notification dispatch load: %v", err)
+		r.logger.Error(fmt.Sprintf("notification dispatch load: %v", err))
 		return
 	}
 	data, err := json.Marshal(&n)
 	if err != nil {
-		r.logger.Errorf("notification dispatch marshal: %v", err)
+		r.logger.Error(fmt.Sprintf("notification dispatch marshal: %v", err))
 		return
 	}
 	r.hub.push(msg.UserID, data)

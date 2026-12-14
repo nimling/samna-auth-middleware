@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/uptrace/bun/driver/pgdriver"
 
 	pecho "github.com/nimling/samna-auth-middleware/v2/prophet/echo"
@@ -348,8 +348,7 @@ func TestTheProphetEditsAnOrganizationLocationUserOrClaimOnlyForAnOwner(t *testi
 		req.Header.Set("SAuth-Forwarded-User", actor.String())
 		rec := httptest.NewRecorder()
 		ectx := echo.New().NewContext(req, rec)
-		ectx.SetParamNames("id")
-		ectx.SetParamValues(id.String())
+		ectx.SetPathValues(echo.PathValues{{Name: "id", Value: id.String()}})
 		ectx.Set("app_id", f.app.ID)
 		ectx.Set("app_secret", "gotest")
 		ectx.Set("request_id", uuid.New())

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	saecho "github.com/nimling/samna-auth-middleware/v2/disciple/echo"
 )
 
@@ -97,8 +97,7 @@ func TestGetLoginAuthorizesAnInitiateAppFromItsPath(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/auth/testapp-web/login", nil)
 	rec := httptest.NewRecorder()
 	ctx := e.NewContext(req, rec)
-	ctx.SetParamNames("app")
-	ctx.SetParamValues("testapp-web")
+	ctx.SetPathValues(echo.PathValues{{Name: "app", Value: "testapp-web"}})
 
 	if err := saecho.GetLogin(ctx); err != nil {
 		t.Fatalf("GetLogin: %v", err)
@@ -129,8 +128,7 @@ func TestGetLoginRefusesAnUnknownInitiateApp(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/auth/otherapp/login", nil)
 	rec := httptest.NewRecorder()
 	ctx := e.NewContext(req, rec)
-	ctx.SetParamNames("app")
-	ctx.SetParamValues("otherapp")
+	ctx.SetPathValues(echo.PathValues{{Name: "app", Value: "otherapp"}})
 
 	if err := saecho.GetLogin(ctx); err != nil {
 		t.Fatalf("GetLogin: %v", err)
