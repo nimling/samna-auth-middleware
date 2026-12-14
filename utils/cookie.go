@@ -5,7 +5,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 )
 
 const CookieScopeKey = "sauth_cookie_scope"
@@ -15,12 +15,12 @@ type CookieScope struct {
 	SameSite string
 }
 
-func getCookieScope(ctx echo.Context) (CookieScope, bool) {
+func getCookieScope(ctx *echo.Context) (CookieScope, bool) {
 	scope, ok := ctx.Get(CookieScopeKey).(CookieScope)
 	return scope, ok
 }
 
-func cookieSameSite(ctx echo.Context) http.SameSite {
+func cookieSameSite(ctx *echo.Context) http.SameSite {
 	sameSite := os.Getenv("SAUTH_COOKIE_SAMESITE")
 	if scope, ok := getCookieScope(ctx); ok && scope.SameSite != "" {
 		sameSite = scope.SameSite
@@ -35,7 +35,7 @@ func cookieSameSite(ctx echo.Context) http.SameSite {
 	}
 }
 
-func cookieDomain(ctx echo.Context) (string, bool) {
+func cookieDomain(ctx *echo.Context) (string, bool) {
 	domain := os.Getenv("SAUTH_COOKIE_DOMAIN")
 	if domain == "" {
 		domain = CookieDomainFromURI(Cfg().RedirectURI)
@@ -54,7 +54,7 @@ func cookieDomain(ctx echo.Context) (string, bool) {
 	return domain, secure
 }
 
-func WriteCookie(ctx echo.Context, cookie *http.Cookie) {
+func WriteCookie(ctx *echo.Context, cookie *http.Cookie) {
 	domain, secure := cookieDomain(ctx)
 
 	cookie = &http.Cookie{
@@ -71,7 +71,7 @@ func WriteCookie(ctx echo.Context, cookie *http.Cookie) {
 	ctx.SetCookie(cookie)
 }
 
-func WritePublicCookie(ctx echo.Context, cookie *http.Cookie) {
+func WritePublicCookie(ctx *echo.Context, cookie *http.Cookie) {
 	domain, secure := cookieDomain(ctx)
 
 	cookie = &http.Cookie{
@@ -88,7 +88,7 @@ func WritePublicCookie(ctx echo.Context, cookie *http.Cookie) {
 	ctx.SetCookie(cookie)
 }
 
-func ClearCookie(ctx echo.Context, name string) {
+func ClearCookie(ctx *echo.Context, name string) {
 	domain, secure := cookieDomain(ctx)
 
 	for _, scope := range clearDomains(ctx, domain) {
@@ -105,7 +105,7 @@ func ClearCookie(ctx echo.Context, name string) {
 	}
 }
 
-func clearDomains(ctx echo.Context, domain string) []string {
+func clearDomains(ctx *echo.Context, domain string) []string {
 	domains := []string{domain}
 	redirect := CookieDomainFromURI(Cfg().RedirectURI)
 	if redirect != "" && redirect != domain {

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	saecho "github.com/nimling/samna-auth-middleware/v2/disciple/echo"
 	"github.com/nimling/samna-auth-middleware/v2/shared"
 )
@@ -431,8 +431,7 @@ func TestGetLogoutEndsTheInitiateAppSession(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/auth/testapp-web/logout", nil)
 	rec := httptest.NewRecorder()
 	ctx := e.NewContext(req, rec)
-	ctx.SetParamNames("app")
-	ctx.SetParamValues("testapp-web")
+	ctx.SetPathValues(echo.PathValues{{Name: "app", Value: "testapp-web"}})
 
 	if err := saecho.GetLogout(ctx); err != nil {
 		t.Fatalf("GetLogout: %v", err)

@@ -3,10 +3,11 @@ package echo
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/errorsx"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/respond"
 	sdb "github.com/nimling/samna-auth-middleware/v2/prophet/sdb"
@@ -14,7 +15,7 @@ import (
 	"github.com/nimling/samna-auth-middleware/v2/utils"
 )
 
-func GetLocations(ctx echo.Context) error {
+func GetLocations(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	if _, err := utils.ValidateQueryParams(ctx, true, []string{}); err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
@@ -26,13 +27,13 @@ func GetLocations(ctx echo.Context) error {
 		Where("claimius.app_has_object(?, 'claimius.location', ?TableAlias.id)", appID).
 		Where("sa_deleted_at IS NULL").
 		Scan(ctx.Request().Context()); err != nil {
-		ctx.Logger().Errorf("GetLocations: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetLocations: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	return respond.JSON(ctx, http.StatusOK, locations, len(locations))
 }
 
-func GetLocation(ctx echo.Context) error {
+func GetLocation(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	locationID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -45,7 +46,7 @@ func GetLocation(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, location, 1)
 }
 
-func GetLocationAssets(ctx echo.Context) error {
+func GetLocationAssets(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	locationID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -62,7 +63,7 @@ func GetLocationAssets(ctx echo.Context) error {
 		Where("?TableAlias.app_id = ?", appID).
 		Where("?TableAlias.sa_deleted_at IS NULL").
 		Scan(ctx.Request().Context()); err != nil {
-		ctx.Logger().Errorf("GetLocationAssets: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetLocationAssets: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 
@@ -77,7 +78,7 @@ func GetLocationAssets(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, assets, len(assets))
 }
 
-func GetLocationClaims(ctx echo.Context) error {
+func GetLocationClaims(ctx *echo.Context) error {
 	locationID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
@@ -90,13 +91,13 @@ func GetLocationClaims(ctx echo.Context) error {
 		Where("claim.sa_deleted_at IS NULL").
 		Where(`claim.id IN (SELECT claim_id FROM claimius.claim_object WHERE object_id = ? AND object_type = ? AND sa_deleted_at IS NULL)`, locationID, OBJECT_TYPE_LOCATION).
 		Scan(ctx.Request().Context()); err != nil {
-		ctx.Logger().Errorf("GetLocationClaims: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetLocationClaims: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	return respond.JSON(ctx, http.StatusOK, claims, len(claims))
 }
 
-func PostLocation(ctx echo.Context) error {
+func PostLocation(ctx *echo.Context) error {
 	loc := &Location{}
 	if err := loc.Bind(ctx); err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "invalid json body")
@@ -111,7 +112,7 @@ func PostLocation(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusCreated, created, 1)
 }
 
-func PutLocation(ctx echo.Context) error {
+func PutLocation(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	locationID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -139,7 +140,7 @@ func PutLocation(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, final, 1)
 }
 
-func DeleteLocation(ctx echo.Context) error {
+func DeleteLocation(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	locationID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -156,7 +157,7 @@ func DeleteLocation(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, location, 1)
 }
 
-func GetLocationAudit(ctx echo.Context) error {
+func GetLocationAudit(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	locationID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -175,13 +176,13 @@ func GetLocationAudit(ctx echo.Context) error {
 		OrderExpr("sa_created_at DESC").
 		Limit(100).
 		Scan(ctx.Request().Context()); err != nil {
-		ctx.Logger().Errorf("GetLocationAudit: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetLocationAudit: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	return respond.JSON(ctx, http.StatusOK, audits, len(audits))
 }
 
-func getLocation(ctx echo.Context, locationID, appID uuid.UUID) (*Location, error) {
+func getLocation(ctx *echo.Context, locationID, appID uuid.UUID) (*Location, error) {
 	var location Location
 	err := sdb.Instance().
 		NewSelect().
@@ -195,7 +196,7 @@ func getLocation(ctx echo.Context, locationID, appID uuid.UUID) (*Location, erro
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, errorsx.ErrNotFound
 		}
-		ctx.Logger().Errorf("getLocation: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("getLocation: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 
@@ -210,7 +211,7 @@ func getLocation(ctx echo.Context, locationID, appID uuid.UUID) (*Location, erro
 		Where("?TableAlias.sa_deleted_at IS NULL").
 		Scan(ctx.Request().Context())
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		ctx.Logger().Errorf("getLocation assets: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("getLocation assets: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 	for _, oa := range objectAssets {
@@ -221,19 +222,19 @@ func getLocation(ctx echo.Context, locationID, appID uuid.UUID) (*Location, erro
 	return &location, nil
 }
 
-func postLocation(ctx echo.Context, location Location) (*Location, error) {
+func postLocation(ctx *echo.Context, location Location) (*Location, error) {
 	var created Location
 	if _, err := sdb.Instance().NewInsert().
 		Model(&location).
 		Returning("*").
 		Exec(ctx.Request().Context(), &created); err != nil {
-		ctx.Logger().Errorf("postLocation: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("postLocation: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 	return &created, nil
 }
 
-func putLocation(ctx echo.Context, location Location, appID uuid.UUID, ac *shared.AccessClaim) error {
+func putLocation(ctx *echo.Context, location Location, appID uuid.UUID, ac *shared.AccessClaim) error {
 	res, err := sdb.Instance().NewUpdate().
 		Model(&location).
 		Access(ac).
@@ -244,7 +245,7 @@ func putLocation(ctx echo.Context, location Location, appID uuid.UUID, ac *share
 		Returning("*").
 		Exec(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Errorf("putLocation: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("putLocation: %v", err))
 		return errorsx.ErrDbUnexpected
 	}
 	affected, err := res.RowsAffected()
@@ -257,7 +258,7 @@ func putLocation(ctx echo.Context, location Location, appID uuid.UUID, ac *share
 	return nil
 }
 
-func deleteLocation(ctx echo.Context, locationID, appID uuid.UUID, ac *shared.AccessClaim) (*Location, error) {
+func deleteLocation(ctx *echo.Context, locationID, appID uuid.UUID, ac *shared.AccessClaim) (*Location, error) {
 	var location Location
 	res, err := sdb.Instance().
 		NewUpdate().
@@ -270,7 +271,7 @@ func deleteLocation(ctx echo.Context, locationID, appID uuid.UUID, ac *shared.Ac
 		Returning("*").
 		Exec(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Errorf("deleteLocation: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("deleteLocation: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 	affected, err := res.RowsAffected()

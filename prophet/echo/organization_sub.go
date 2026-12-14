@@ -1,16 +1,17 @@
 package echo
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/respond"
 	sdb "github.com/nimling/samna-auth-middleware/v2/prophet/sdb"
 	"github.com/nimling/samna-auth-middleware/v2/utils"
 )
 
-func GetOrganizationAssets(ctx echo.Context) error {
+func GetOrganizationAssets(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	orgID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -27,7 +28,7 @@ func GetOrganizationAssets(ctx echo.Context) error {
 		Where("?TableAlias.app_id = ?", appID).
 		Where("?TableAlias.sa_deleted_at IS NULL").
 		Scan(ctx.Request().Context()); err != nil {
-		ctx.Logger().Errorf("GetOrganizationAssets: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetOrganizationAssets: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 
@@ -42,7 +43,7 @@ func GetOrganizationAssets(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, assets, len(assets))
 }
 
-func GetOrganizationClaims(ctx echo.Context) error {
+func GetOrganizationClaims(ctx *echo.Context) error {
 	orgID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
@@ -55,13 +56,13 @@ func GetOrganizationClaims(ctx echo.Context) error {
 		Where("claim.sa_deleted_at IS NULL").
 		Where(`claim.id IN (SELECT claim_id FROM claimius.claim_object WHERE object_id = ? AND object_type = ? AND sa_deleted_at IS NULL)`, orgID, OBJECT_TYPE_ORGANIZATION).
 		Scan(ctx.Request().Context()); err != nil {
-		ctx.Logger().Errorf("GetOrganizationClaims: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetOrganizationClaims: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	return respond.JSON(ctx, http.StatusOK, claims, len(claims))
 }
 
-func GetOrganizationAudit(ctx echo.Context) error {
+func GetOrganizationAudit(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	orgID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -80,7 +81,7 @@ func GetOrganizationAudit(ctx echo.Context) error {
 		OrderExpr("sa_created_at DESC").
 		Limit(100).
 		Scan(ctx.Request().Context()); err != nil {
-		ctx.Logger().Errorf("GetOrganizationAudit: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetOrganizationAudit: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	return respond.JSON(ctx, http.StatusOK, audits, len(audits))

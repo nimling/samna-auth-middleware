@@ -13,7 +13,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/client"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/driver/pgdriver"
@@ -58,7 +58,7 @@ func embeddedPtr(model any, target reflect.Type) any {
 	return nil
 }
 
-func QueryWithObject(ctx echo.Context) ([]ObjectType, error) {
+func QueryWithObject(ctx *echo.Context) ([]ObjectType, error) {
 	seen := make(map[ObjectType]struct{})
 	var out []ObjectType
 	for _, v := range ctx.QueryParams()["with"] {
@@ -81,7 +81,7 @@ func QueryWithObject(ctx echo.Context) ([]ObjectType, error) {
 	return out, nil
 }
 
-func QueryPage(ctx echo.Context) (*uuid.UUID, int, error) {
+func QueryPage(ctx *echo.Context) (*uuid.UUID, int, error) {
 	var after *uuid.UUID
 	if raw := ctx.QueryParam("cursor"); raw != "" {
 		id, err := uuid.Parse(raw)

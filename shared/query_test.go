@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	sdb "github.com/nimling/samna-auth-middleware/v2/shared"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"

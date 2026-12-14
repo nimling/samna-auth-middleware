@@ -8,14 +8,14 @@ import (
 	"net/http"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/respond"
 	sdb "github.com/nimling/samna-auth-middleware/v2/prophet/sdb"
 	"github.com/nimling/samna-auth-middleware/v2/utils"
 	"golang.org/x/crypto/bcrypt"
 )
 
-func GetClients(ctx echo.Context) error {
+func GetClients(ctx *echo.Context) error {
 	appID := ctx.Get("app_id").(uuid.UUID)
 
 	if _, err := utils.ValidateQueryParams(ctx, true, []string{}); err != nil {
@@ -32,7 +32,7 @@ func GetClients(ctx echo.Context) error {
 		Scan(ctx.Request().Context())
 
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "samna_client list query failed")
 	}
 
@@ -43,12 +43,12 @@ func GetClients(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, clients, len(clients))
 }
 
-func GetClient(ctx echo.Context) error {
+func GetClient(ctx *echo.Context) error {
 	appID := ctx.Get("app_id").(uuid.UUID)
 
 	clientID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
 	}
 
@@ -66,19 +66,19 @@ func GetClient(ctx echo.Context) error {
 		if errors.Is(err, sql.ErrNoRows) {
 			return respond.Error(ctx, http.StatusNotFound, "Not found")
 		}
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 
 	return respond.JSON(ctx, http.StatusOK, client, 1)
 }
 
-func PostClient(ctx echo.Context) error {
+func PostClient(ctx *echo.Context) error {
 	appID := ctx.Get("app_id").(uuid.UUID)
 
 	client := &SamnaClient{}
 	if err := client.Bind(ctx); err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
 	}
 	if err := client.ValidatePost(); err != nil {
@@ -87,13 +87,13 @@ func PostClient(ctx echo.Context) error {
 
 	secretBytes := make([]byte, 32)
 	if _, err := rand.Read(secretBytes); err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	rawSecret := base64.RawURLEncoding.EncodeToString(secretBytes)
 	hashedSecret, err := bcrypt.GenerateFromPassword([]byte(rawSecret), bcrypt.DefaultCost)
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 
@@ -106,7 +106,7 @@ func PostClient(ctx echo.Context) error {
 		Exec(ctx.Request().Context())
 
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 
@@ -114,7 +114,7 @@ func PostClient(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusCreated, client, 1)
 }
 
-func PutClient(ctx echo.Context) error {
+func PutClient(ctx *echo.Context) error {
 	appID := ctx.Get("app_id").(uuid.UUID)
 
 	clientID, err := uuid.Parse(ctx.Param("id"))
@@ -136,7 +136,7 @@ func PutClient(ctx echo.Context) error {
 		if errors.Is(err, sql.ErrNoRows) {
 			return respond.Error(ctx, http.StatusNotFound, "client not found")
 		}
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "client update failed")
 	}
 
@@ -179,19 +179,19 @@ func PutClient(ctx echo.Context) error {
 		Scan(ctx.Request().Context())
 
 	if err != nil {
-		ctx.Logger().Warn(err)
+		ctx.Logger().Warn(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "client update failed")
 	}
 
 	return respond.JSON(ctx, http.StatusOK, client, 1)
 }
 
-func DeleteClient(ctx echo.Context) error {
+func DeleteClient(ctx *echo.Context) error {
 	appID := ctx.Get("app_id").(uuid.UUID)
 
 	clientID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
 	}
 
@@ -209,19 +209,19 @@ func DeleteClient(ctx echo.Context) error {
 		if errors.Is(err, sql.ErrNoRows) {
 			return respond.Error(ctx, http.StatusNotFound, "Not found")
 		}
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 
 	return respond.JSON(ctx, http.StatusOK, client, 1)
 }
 
-func PostClientRotate(ctx echo.Context) error {
+func PostClientRotate(ctx *echo.Context) error {
 	appID := ctx.Get("app_id").(uuid.UUID)
 
 	clientID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
 	}
 
@@ -239,19 +239,19 @@ func PostClientRotate(ctx echo.Context) error {
 		if errors.Is(err, sql.ErrNoRows) {
 			return respond.Error(ctx, http.StatusNotFound, "Not found")
 		}
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 
 	secretBytes := make([]byte, 32)
 	if _, err := rand.Read(secretBytes); err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	rawSecret := base64.RawURLEncoding.EncodeToString(secretBytes)
 	hashedSecret, err := bcrypt.GenerateFromPassword([]byte(rawSecret), bcrypt.DefaultCost)
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 
@@ -266,7 +266,7 @@ func PostClientRotate(ctx echo.Context) error {
 		Scan(ctx.Request().Context(), &client)
 
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 
@@ -274,12 +274,12 @@ func PostClientRotate(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, client, 1)
 }
 
-func PostClientClaim(ctx echo.Context) error {
+func PostClientClaim(ctx *echo.Context) error {
 	appID := ctx.Get("app_id").(uuid.UUID)
 
 	clientID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
 	}
 
@@ -297,13 +297,13 @@ func PostClientClaim(ctx echo.Context) error {
 		if errors.Is(err, sql.ErrNoRows) {
 			return respond.Error(ctx, http.StatusNotFound, "Client not found")
 		}
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 
 	userClaim := &UserClaim{}
 	if err := userClaim.Bind(ctx); err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
 	}
 	userClaim.UserID = client.ClientID
@@ -317,25 +317,25 @@ func PostClientClaim(ctx echo.Context) error {
 		Exec(ctx.Request().Context())
 
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 
 	return respond.JSON(ctx, http.StatusCreated, userClaim, 1)
 }
 
-func DeleteClientClaim(ctx echo.Context) error {
+func DeleteClientClaim(ctx *echo.Context) error {
 	appID := ctx.Get("app_id").(uuid.UUID)
 
 	clientID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
 	}
 
 	claimID, err := uuid.Parse(ctx.Param("claim_id"))
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
 	}
 
@@ -351,7 +351,7 @@ func DeleteClientClaim(ctx echo.Context) error {
 		if errors.Is(err, sql.ErrNoRows) {
 			return respond.Error(ctx, http.StatusNotFound, "Client not found")
 		}
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 
@@ -369,7 +369,7 @@ func DeleteClientClaim(ctx echo.Context) error {
 		if errors.Is(err, sql.ErrNoRows) {
 			return respond.Error(ctx, http.StatusNotFound, "Not found")
 		}
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 

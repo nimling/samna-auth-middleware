@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	psdb "github.com/nimling/samna-auth-middleware/v2/prophet/sdb"
 	"github.com/nimling/samna-auth-middleware/v2/shared"
 	"github.com/nimling/samna-auth-middleware/v2/smw"
@@ -56,7 +56,7 @@ func TestTheProphetHostResolvesAnAnonymousRequestPerApp(t *testing.T) {
 	shared.DeletePublicClaimCache()
 
 	t.Setenv("SAUTH_REDIRECT_URI", "http://localhost:4200/api/auth/callback")
-	handler := smw.AnonymousMiddleware(func(ctx echo.Context) error {
+	handler := smw.AnonymousMiddleware(func(ctx *echo.Context) error {
 		userID, _ := ctx.Get(smw.UserIDKey).(uuid.UUID)
 		var access int
 		if err := prophet.NewRaw(`SELECT sa_access FROM claimius.get_access(?, ?, 'claimius.organization', 4)`, userID, app.Org).Scan(ctx.Request().Context(), &access); err != nil {

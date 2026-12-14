@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/client"
 	"github.com/nimling/samna-auth-middleware/v2/utils"
 )
@@ -31,7 +31,7 @@ type subscribeForward struct {
 
 var feedClient = &http.Client{Timeout: 10 * time.Second}
 
-func subscriptionForward(ctx echo.Context) (*subscribeForward, error) {
+func subscriptionForward(ctx *echo.Context) (*subscribeForward, error) {
 	if ctx.Param("app_slug") != utils.Cfg().AppSlug {
 		return nil, ctx.String(http.StatusNotFound, "unknown app")
 	}
@@ -68,7 +68,7 @@ func subscriptionTarget() string {
 }
 
 func PostSubscription(config Config) echo.HandlerFunc {
-	return func(ctx echo.Context) error {
+	return func(ctx *echo.Context) error {
 		forward, err := subscriptionForward(ctx)
 		if forward == nil {
 			return err
@@ -76,7 +76,7 @@ func PostSubscription(config Config) echo.HandlerFunc {
 		if forward.Feed != "" {
 			feed, readErr := readFeed(config, feedPath(forward.Feed))
 			if readErr != nil {
-				ctx.Logger().Errorf("subscribe read feed: %v", readErr)
+				ctx.Logger().Error(fmt.Sprintf("subscribe read feed: %v", readErr))
 			} else {
 				forward.RSS = string(feed)
 			}
@@ -86,14 +86,14 @@ func PostSubscription(config Config) echo.HandlerFunc {
 			Secret: utils.Cfg().ClientSecret,
 		})
 		if err := client.Post(reqCtx, subscriptionTarget(), forward, nil); err != nil {
-			ctx.Logger().Errorf("subscribe forward: %v", err)
+			ctx.Logger().Error(fmt.Sprintf("subscribe forward: %v", err))
 			return ctx.String(http.StatusBadGateway, "subscription failed")
 		}
 		return ctx.NoContent(http.StatusNoContent)
 	}
 }
 
-func DeleteSubscription(ctx echo.Context) error {
+func DeleteSubscription(ctx *echo.Context) error {
 	forward, err := subscriptionForward(ctx)
 	if forward == nil {
 		return err
@@ -103,7 +103,7 @@ func DeleteSubscription(ctx echo.Context) error {
 		Secret: utils.Cfg().ClientSecret,
 	})
 	if err := client.Delete(reqCtx, subscriptionTarget(), forward, nil); err != nil {
-		ctx.Logger().Errorf("unsubscribe forward: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("unsubscribe forward: %v", err))
 		return ctx.String(http.StatusBadGateway, "subscription failed")
 	}
 	return ctx.NoContent(http.StatusNoContent)

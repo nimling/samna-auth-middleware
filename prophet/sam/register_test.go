@@ -2,10 +2,11 @@ package sam
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/shared"
 )
 
@@ -28,7 +29,7 @@ func TestEveryRoutedWriteReachesTheProphet(t *testing.T) {
 	e := echo.New()
 	RegisterEndpoints(e.Group("/sam"))
 	registered := make(map[string]bool)
-	for _, r := range e.Routes() {
+	for _, r := range e.Router().Routes() {
 		registered[r.Method+" "+r.Path] = true
 	}
 	for _, model := range getRoutedModels() {
@@ -58,15 +59,15 @@ func TestEveryRoutedWriteReachesTheProphet(t *testing.T) {
 }
 
 func getRoutePath(e *echo.Echo, method, path string) string {
-	ctx := e.NewContext(nil, nil)
-	e.Router().Find(method, path, ctx)
+	ctx := e.NewContext(httptest.NewRequest(method, path, nil), nil)
+	e.Router().Route(ctx)
 	return ctx.Path()
 }
 
 func TestNoGuestRouteIsRegistered(t *testing.T) {
 	e := echo.New()
 	RegisterEndpoints(e.Group("/sam"))
-	for _, r := range e.Routes() {
+	for _, r := range e.Router().Routes() {
 		if r.Path == "/sam/user/temporary" {
 			t.Fatalf("%s %s is registered, and no guest mechanism is", r.Method, r.Path)
 		}

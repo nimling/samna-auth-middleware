@@ -4,10 +4,11 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/encryption"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/errorsx"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/respond"
@@ -16,7 +17,7 @@ import (
 	"github.com/uptrace/bun/driver/pgdriver"
 )
 
-func GetSecrets(ctx echo.Context) error {
+func GetSecrets(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	if _, err := utils.ValidateQueryParams(ctx, true, []string{}); err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
@@ -28,7 +29,7 @@ func GetSecrets(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, secrets, len(secrets))
 }
 
-func GetSecret(ctx echo.Context) error {
+func GetSecret(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	secretID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -41,7 +42,7 @@ func GetSecret(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, secret, 1)
 }
 
-func PostSecret(ctx echo.Context) error {
+func PostSecret(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	masterKey := ctx.Get("app_key").(encryption.MasterKeyPair)
 
@@ -58,7 +59,7 @@ func PostSecret(ctx echo.Context) error {
 
 	encrypted, err := utils.AesEncrypt(secret.Value, masterKey.Seed)
 	if err != nil {
-		ctx.Logger().Errorf("PostSecret encrypt: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PostSecret encrypt: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "secret encryption failed")
 	}
 
@@ -72,7 +73,7 @@ func PostSecret(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusCreated, created, 1)
 }
 
-func PutSecret(ctx echo.Context) error {
+func PutSecret(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	masterKey := ctx.Get("app_key").(encryption.MasterKeyPair)
 
@@ -102,7 +103,7 @@ func PutSecret(ctx echo.Context) error {
 	if patch.HasKey("value") {
 		encrypted, encErr := utils.AesEncrypt(patch.Value, masterKey.Seed)
 		if encErr != nil {
-			ctx.Logger().Errorf("PutSecret encrypt: %v", encErr)
+			ctx.Logger().Error(fmt.Sprintf("PutSecret encrypt: %v", encErr))
 			return respond.Error(ctx, http.StatusInternalServerError, "secret encryption failed")
 		}
 		existing.Value = hex.EncodeToString(encrypted)
@@ -122,7 +123,7 @@ func PutSecret(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, existing, 1)
 }
 
-func DeleteSecret(ctx echo.Context) error {
+func DeleteSecret(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	secretID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -135,7 +136,7 @@ func DeleteSecret(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, secret, 1)
 }
 
-func secretSelectAll(ctx echo.Context, appID uuid.UUID) ([]SamnaSecret, error) {
+func secretSelectAll(ctx *echo.Context, appID uuid.UUID) ([]SamnaSecret, error) {
 	secrets := make([]SamnaSecret, 0)
 	err := sdb.Instance().NewSelect().
 		Model(&secrets).
@@ -144,13 +145,13 @@ func secretSelectAll(ctx echo.Context, appID uuid.UUID) ([]SamnaSecret, error) {
 		Where("sa_deleted_at IS NULL").
 		Scan(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Errorf("secretSelectAll: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("secretSelectAll: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 	return secrets, nil
 }
 
-func secretSelect(ctx echo.Context, secretID, appID uuid.UUID) (*SamnaSecret, error) {
+func secretSelect(ctx *echo.Context, secretID, appID uuid.UUID) (*SamnaSecret, error) {
 	var secret SamnaSecret
 	err := sdb.Instance().NewSelect().
 		Model(&secret).
@@ -164,13 +165,13 @@ func secretSelect(ctx echo.Context, secretID, appID uuid.UUID) (*SamnaSecret, er
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, errorsx.ErrNotFound
 		}
-		ctx.Logger().Errorf("secretSelect: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("secretSelect: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 	return &secret, nil
 }
 
-func secretInsert(ctx echo.Context, secret *SamnaSecret) (*SamnaSecret, error) {
+func secretInsert(ctx *echo.Context, secret *SamnaSecret) (*SamnaSecret, error) {
 	var secretID uuid.UUID
 	if err := sdb.Instance().NewRaw(
 		"SELECT (claimius.insert_secret(?, ?, ?, ?, ?, ?) -> 'samna_secret' ->> 'id')::uuid",
@@ -180,13 +181,13 @@ func secretInsert(ctx echo.Context, secret *SamnaSecret) (*SamnaSecret, error) {
 		if errors.As(err, &pgErr) && pgErr.Field('C') == "P0001" {
 			return nil, errorsx.ErrBadRequest
 		}
-		ctx.Logger().Errorf("secretInsert: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("secretInsert: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 	return secretSelect(ctx, secretID, secret.AppID)
 }
 
-func secretUpdate(ctx echo.Context, secret *SamnaSecret, columns []string, secretID, appID uuid.UUID) error {
+func secretUpdate(ctx *echo.Context, secret *SamnaSecret, columns []string, secretID, appID uuid.UUID) error {
 	res, err := sdb.Instance().NewUpdate().
 		Model(secret).
 		Column(columns...).
@@ -196,7 +197,7 @@ func secretUpdate(ctx echo.Context, secret *SamnaSecret, columns []string, secre
 		Returning("*").
 		Exec(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Errorf("secretUpdate: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("secretUpdate: %v", err))
 		return errorsx.ErrDbUnexpected
 	}
 	affected, err := res.RowsAffected()
@@ -209,7 +210,7 @@ func secretUpdate(ctx echo.Context, secret *SamnaSecret, columns []string, secre
 	return nil
 }
 
-func secretDelete(ctx echo.Context, secretID, appID uuid.UUID) (*SamnaSecret, error) {
+func secretDelete(ctx *echo.Context, secretID, appID uuid.UUID) (*SamnaSecret, error) {
 	var secret SamnaSecret
 	res, err := sdb.Instance().
 		NewUpdate().
@@ -221,7 +222,7 @@ func secretDelete(ctx echo.Context, secretID, appID uuid.UUID) (*SamnaSecret, er
 		Returning("*").
 		Exec(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Errorf("secretDelete: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("secretDelete: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 	affected, err := res.RowsAffected()

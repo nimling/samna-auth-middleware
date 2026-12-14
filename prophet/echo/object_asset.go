@@ -4,6 +4,7 @@ import (
 	"crypto/rsa"
 	"database/sql"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"strconv"
@@ -14,7 +15,7 @@ import (
 	"github.com/Azure/azure-sdk-for-go/sdk/storage/azblob/blob"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/client"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/azure"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/encryption"
@@ -41,7 +42,7 @@ type objectAssetToken struct {
 	ClientID string `json:"client_id"`
 }
 
-func PostObjectAsset(ctx echo.Context) error {
+func PostObjectAsset(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	link := &shared.ObjectAsset{}
 	if err := link.Bind(ctx); err != nil {
@@ -70,13 +71,13 @@ func PostObjectAsset(ctx echo.Context) error {
 		if errors.As(err, &pgErr) && pgErr.Field('C') == "23505" {
 			return respond.Error(ctx, http.StatusConflict, "the asset already has a live link")
 		}
-		ctx.Logger().Errorf("PostObjectAsset: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PostObjectAsset: %v", err))
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
 	return respond.JSON(ctx, http.StatusCreated, link, 1)
 }
 
-func PutObjectAsset(ctx echo.Context) error {
+func PutObjectAsset(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	linkID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -133,13 +134,13 @@ func PutObjectAsset(ctx echo.Context) error {
 		Where("sa_deleted_at IS NULL").
 		Returning(objectAssetColumns).
 		Exec(ctx.Request().Context()); err != nil {
-		ctx.Logger().Errorf("PutObjectAsset: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PutObjectAsset: %v", err))
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
 	return respond.JSON(ctx, http.StatusOK, link, 1)
 }
 
-func DeleteObjectAsset(ctx echo.Context) error {
+func DeleteObjectAsset(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	linkID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -157,13 +158,13 @@ func DeleteObjectAsset(ctx echo.Context) error {
 		Where("sa_deleted_at IS NULL").
 		Returning(objectAssetColumns).
 		Exec(ctx.Request().Context()); err != nil {
-		ctx.Logger().Errorf("DeleteObjectAsset: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("DeleteObjectAsset: %v", err))
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
 	return respond.JSON(ctx, http.StatusOK, link, 1)
 }
 
-func GetObjectAssetData(ctx echo.Context) error {
+func GetObjectAssetData(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	linkID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -181,18 +182,18 @@ func GetObjectAssetData(ctx echo.Context) error {
 		if errors.Is(err, sql.ErrNoRows) {
 			return respond.Error(ctx, http.StatusNotFound, "")
 		}
-		ctx.Logger().Errorf("GetObjectAssetData: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetObjectAssetData: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "")
 	}
 
 	var held bool
 	if err := sdb.Instance().NewRaw(`SELECT to_regclass('public.asset') IS NOT NULL`).Scan(reqCtx, &held); err != nil {
-		ctx.Logger().Errorf("GetObjectAssetData asset table: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetObjectAssetData asset table: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "")
 	}
 	if held {
 		if err := sdb.Instance().NewRaw(`SELECT EXISTS (SELECT 1 FROM public.asset WHERE id = ? AND app_id = ? AND sa_deleted_at IS NULL)`, home.AssetID, home.AppID).Scan(reqCtx, &held); err != nil {
-			ctx.Logger().Errorf("GetObjectAssetData held: %v", err)
+			ctx.Logger().Error(fmt.Sprintf("GetObjectAssetData held: %v", err))
 			return respond.Error(ctx, http.StatusInternalServerError, "")
 		}
 	}
@@ -205,7 +206,7 @@ func GetObjectAssetData(ctx echo.Context) error {
 		Slug string    `bun:"slug"`
 	}
 	if err := sdb.Instance().NewRaw("SELECT id, slug FROM claimius.get_app()").Scan(reqCtx, &system); err != nil {
-		ctx.Logger().Errorf("GetObjectAssetData system app: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetObjectAssetData system app: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "")
 	}
 
@@ -218,7 +219,7 @@ func GetObjectAssetData(ctx echo.Context) error {
 		if errors.Is(err, sql.ErrNoRows) {
 			return respond.Error(ctx, http.StatusNotFound, "")
 		}
-		ctx.Logger().Errorf("GetObjectAssetData home app: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetObjectAssetData home app: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "")
 	}
 	base := getObjectAssetAuthBase(app.RedirectURIs)
@@ -227,18 +228,18 @@ func GetObjectAssetData(ctx echo.Context) error {
 	}
 	key, err := encryption.ImportMasterKeyPair(app.PrivateKey, app.PrivateSeed)
 	if err != nil {
-		ctx.Logger().Errorf("GetObjectAssetData home key: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetObjectAssetData home key: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "")
 	}
 	token, err := getObjectAssetToken(key.PrivateKey, app.ID, utils.Cfg().Endpoint, app.Slug, system.ID, system.Slug, time.Now())
 	if err != nil {
-		ctx.Logger().Errorf("GetObjectAssetData sign: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetObjectAssetData sign: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "")
 	}
 	return getRelayedAssetData(ctx, base+"/asset/"+home.AssetID.String()+"/data", token)
 }
 
-func getObjectAssetActor(ctx echo.Context, createdBy *uuid.UUID) (uuid.UUID, error) {
+func getObjectAssetActor(ctx *echo.Context, createdBy *uuid.UUID) (uuid.UUID, error) {
 	if raw := ctx.Request().Header.Get(headerForwardedUser); raw != "" {
 		actor, err := uuid.Parse(raw)
 		if err != nil {
@@ -262,7 +263,7 @@ func getObjectAssetActor(ctx echo.Context, createdBy *uuid.UUID) (uuid.UUID, err
 	return actor, nil
 }
 
-func getObjectAssetGrant(ctx echo.Context, appID, actor uuid.UUID, objectType string, objectID uuid.UUID) (uuid.UUID, *uuid.UUID, error) {
+func getObjectAssetGrant(ctx *echo.Context, appID, actor uuid.UUID, objectType string, objectID uuid.UUID) (uuid.UUID, *uuid.UUID, error) {
 	reqCtx := ctx.Request().Context()
 	if objectType == string(OBJECT_TYPE_USER) && objectID == actor {
 		grants := make([]uuid.UUID, 0, 1)
@@ -275,7 +276,7 @@ func getObjectAssetGrant(ctx echo.Context, appID, actor uuid.UUID, objectType st
 			  AND claimius.check_user_active(uc.user_id)
 			ORDER BY uc.sa_created_at
 			LIMIT 1`, appID, actor).Scan(reqCtx, &grants); err != nil {
-			ctx.Logger().Errorf("object asset own grant: %v", err)
+			ctx.Logger().Error(fmt.Sprintf("object asset own grant: %v", err))
 			return uuid.Nil, nil, errorsx.ErrDbUnexpected
 		}
 		if len(grants) == 0 {
@@ -287,7 +288,7 @@ func getObjectAssetGrant(ctx echo.Context, appID, actor uuid.UUID, objectType st
 		users := make([]shared.AccessUser, 0, 1)
 		if err := sdb.Instance().NewRaw("SELECT * FROM claimius.get_user_access(?, ?, ?)",
 			actor, objectID.String(), int(ACCESS_WRITE)).Scan(reqCtx, &users); err != nil {
-			ctx.Logger().Errorf("object asset user grant: %v", err)
+			ctx.Logger().Error(fmt.Sprintf("object asset user grant: %v", err))
 			return uuid.Nil, nil, errorsx.ErrDbUnexpected
 		}
 		if len(users) == 0 || users[0].UserClaimID == nil || users[0].OwnerID == nil {
@@ -298,7 +299,7 @@ func getObjectAssetGrant(ctx echo.Context, appID, actor uuid.UUID, objectType st
 	grants := make([]shared.AccessClaim, 0, 1)
 	if err := sdb.Instance().NewRaw("SELECT * FROM claimius.get_access(?, ?, ?, ?)",
 		actor, objectID, objectType, int(ACCESS_WRITE)).Scan(reqCtx, &grants); err != nil {
-		ctx.Logger().Errorf("object asset grant: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("object asset grant: %v", err))
 		return uuid.Nil, nil, errorsx.ErrDbUnexpected
 	}
 	if len(grants) == 0 || grants[0].UserClaimID == nil {
@@ -307,7 +308,7 @@ func getObjectAssetGrant(ctx echo.Context, appID, actor uuid.UUID, objectType st
 	return grants[0].OwnerID, grants[0].UserClaimID, nil
 }
 
-func getObjectAssetWritable(ctx echo.Context, appID, linkID uuid.UUID, createdBy *uuid.UUID) (*shared.ObjectAsset, error) {
+func getObjectAssetWritable(ctx *echo.Context, appID, linkID uuid.UUID, createdBy *uuid.UUID) (*shared.ObjectAsset, error) {
 	link := &shared.ObjectAsset{}
 	if err := sdb.Instance().DB.NewSelect().
 		Model(link).
@@ -357,7 +358,7 @@ func getObjectAssetToken(key *rsa.PrivateKey, homeID uuid.UUID, issuer, audience
 	return token.SignedString(key)
 }
 
-func getRelayedAssetData(ctx echo.Context, target, token string) error {
+func getRelayedAssetData(ctx *echo.Context, target, token string) error {
 	req, err := http.NewRequestWithContext(ctx.Request().Context(), http.MethodGet, target, nil)
 	if err != nil {
 		return respond.Error(ctx, http.StatusBadGateway, "")
@@ -372,7 +373,7 @@ func getRelayedAssetData(ctx echo.Context, target, token string) error {
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		ctx.Logger().Errorf("relay asset: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("relay asset: %v", err))
 		return respond.Error(ctx, http.StatusBadGateway, "")
 	}
 	defer resp.Body.Close()
@@ -389,7 +390,7 @@ func getRelayedAssetData(ctx echo.Context, target, token string) error {
 	return err
 }
 
-func getProphetAssetData(ctx echo.Context, home objectAssetHome) error {
+func getProphetAssetData(ctx *echo.Context, home objectAssetHome) error {
 	reqCtx := ctx.Request().Context()
 	var asset Asset
 	if err := sdb.Instance().NewSelect().
@@ -402,7 +403,7 @@ func getProphetAssetData(ctx echo.Context, home objectAssetHome) error {
 		if errors.Is(err, sql.ErrNoRows) {
 			return respond.Error(ctx, http.StatusNotFound, "")
 		}
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "")
 	}
 	blobClient, err := azure.GetBlobClient(ctx, asset.AppID, asset.ID)
@@ -427,7 +428,7 @@ func getProphetAssetData(ctx echo.Context, home objectAssetHome) error {
 			return failure
 		}
 		if err != nil {
-			ctx.Logger().Error(err)
+			ctx.Logger().Error(err.Error())
 			return respond.Error(ctx, http.StatusInternalServerError, "")
 		}
 		size, etag, lastModified := int64(-1), "", ""
@@ -455,7 +456,7 @@ func getProphetAssetData(ctx echo.Context, home objectAssetHome) error {
 		return failure
 	}
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "")
 	}
 	defer resp.Body.Close()
@@ -484,7 +485,7 @@ func getProphetAssetData(ctx echo.Context, home objectAssetHome) error {
 	return respond.Stream(ctx, r.Status, header.Get(echo.HeaderContentType), resp.Body)
 }
 
-func putBlobNotModified(ctx echo.Context, err error) (bool, error) {
+func putBlobNotModified(ctx *echo.Context, err error) (bool, error) {
 	var respErr *azcore.ResponseError
 	if !errors.As(err, &respErr) || respErr.StatusCode != http.StatusNotModified {
 		return false, nil

@@ -3,10 +3,11 @@ package echo
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/errorsx"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/respond"
 	sdb "github.com/nimling/samna-auth-middleware/v2/prophet/sdb"
@@ -14,7 +15,7 @@ import (
 	"github.com/nimling/samna-auth-middleware/v2/utils"
 )
 
-func GetOrganizations(ctx echo.Context) error {
+func GetOrganizations(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	if _, err := utils.ValidateQueryParams(ctx, true, []string{}); err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
@@ -26,13 +27,13 @@ func GetOrganizations(ctx echo.Context) error {
 		Where("claimius.app_has_object(?, 'claimius.organization', ?TableAlias.id)", appID).
 		Where("?TableAlias.sa_deleted_at IS NULL").
 		Scan(ctx.Request().Context()); err != nil {
-		ctx.Logger().Errorf("GetOrganizations: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetOrganizations: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	return respond.JSON(ctx, http.StatusOK, orgs, len(orgs))
 }
 
-func GetOrganization(ctx echo.Context) error {
+func GetOrganization(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	orgID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -45,7 +46,7 @@ func GetOrganization(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, org, 1)
 }
 
-func GetOrganizationGraph(ctx echo.Context) error {
+func GetOrganizationGraph(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	nodes := make([]*GraphNode, 0)
 	if err := sdb.Instance().NewRaw(`
@@ -57,21 +58,21 @@ func GetOrganizationGraph(ctx echo.Context) error {
 		FROM claimius.organization
 		WHERE claimius.app_has_object(?, 'claimius.organization', id) AND sa_deleted_at IS NULL`, appID).
 		Scan(ctx.Request().Context(), &nodes); err != nil {
-		ctx.Logger().Errorf("GetOrganizationGraph: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetOrganizationGraph: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	return respond.JSON(ctx, http.StatusOK, nodes, len(nodes))
 }
 
-func PostOrganization(ctx echo.Context) error {
+func PostOrganization(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	org := &Organization{}
 	if err := org.Bind(ctx); err != nil {
-		ctx.Logger().Warnf("sam PostOrganization bind: %v", err)
+		ctx.Logger().Warn(fmt.Sprintf("sam PostOrganization bind: %v", err))
 		return respond.Error(ctx, http.StatusBadRequest, "invalid json body")
 	}
 	if err := org.ValidatePost(); err != nil {
-		ctx.Logger().Warnf("sam PostOrganization validate: %v", err)
+		ctx.Logger().Warn(fmt.Sprintf("sam PostOrganization validate: %v", err))
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
 	}
 	created, err := postOrganization(ctx, *org, appID)
@@ -81,7 +82,7 @@ func PostOrganization(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusCreated, created, 1)
 }
 
-func PutOrganization(ctx echo.Context) error {
+func PutOrganization(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	organizationID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -109,7 +110,7 @@ func PutOrganization(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, final, 1)
 }
 
-func DeleteOrganization(ctx echo.Context) error {
+func DeleteOrganization(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	organizationID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -129,7 +130,7 @@ func DeleteOrganization(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, organization, 1)
 }
 
-func getOrganization(ctx echo.Context, orgID, appID uuid.UUID) (*Organization, error) {
+func getOrganization(ctx *echo.Context, orgID, appID uuid.UUID) (*Organization, error) {
 	var organization Organization
 	err := sdb.Instance().
 		NewSelect().
@@ -143,7 +144,7 @@ func getOrganization(ctx echo.Context, orgID, appID uuid.UUID) (*Organization, e
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, errorsx.ErrNotFound
 		}
-		ctx.Logger().Errorf("getOrganization: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("getOrganization: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 
@@ -158,7 +159,7 @@ func getOrganization(ctx echo.Context, orgID, appID uuid.UUID) (*Organization, e
 		Where("?TableAlias.sa_deleted_at IS NULL").
 		Scan(ctx.Request().Context())
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		ctx.Logger().Errorf("getOrganization assets: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("getOrganization assets: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 	for _, oa := range objectAssets {
@@ -169,14 +170,14 @@ func getOrganization(ctx echo.Context, orgID, appID uuid.UUID) (*Organization, e
 	return &organization, nil
 }
 
-func postOrganization(ctx echo.Context, org Organization, appID uuid.UUID) (*Organization, error) {
+func postOrganization(ctx *echo.Context, org Organization, appID uuid.UUID) (*Organization, error) {
 	var created Organization
 	if org.OwnerID == nil || *org.OwnerID == org.ID {
 		if err := sdb.Instance().NewRaw(
 			"SELECT o.* FROM jsonb_populate_record(NULL::claimius.organization, claimius.upsert_root_organization(p_app_id => ?, p_name => ?, p_actor_user_claim_id => ?, p_description => ?, p_id => ?, p_external_id => ?, p_kind => ?) -> 'organization') o",
 			appID, org.Name, org.CreatedBy, org.Description, org.ID, org.ExternalID, org.Kind,
 		).Scan(ctx.Request().Context(), &created); err != nil {
-			ctx.Logger().Errorf("postOrganization root: %v", err)
+			ctx.Logger().Error(fmt.Sprintf("postOrganization root: %v", err))
 			return nil, errorsx.ErrDbUnexpected
 		}
 		return &created, nil
@@ -189,7 +190,7 @@ func postOrganization(ctx echo.Context, org Organization, appID uuid.UUID) (*Org
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, errorsx.ErrNotFound
 		}
-		ctx.Logger().Errorf("postOrganization parent: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("postOrganization parent: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 	if !held {
@@ -200,13 +201,13 @@ func postOrganization(ctx echo.Context, org Organization, appID uuid.UUID) (*Org
 		Model(&org).
 		Returning("*").
 		Exec(ctx.Request().Context(), &created); err != nil {
-		ctx.Logger().Errorf("postOrganization: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("postOrganization: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 	return &created, nil
 }
 
-func putOrganization(ctx echo.Context, org Organization, appID uuid.UUID, ac *shared.AccessClaim) error {
+func putOrganization(ctx *echo.Context, org Organization, appID uuid.UUID, ac *shared.AccessClaim) error {
 	columns := make([]string, 0, 6)
 	for key, column := range map[string]string{
 		"name": "name", "description": "description", "kind": "kind",
@@ -234,7 +235,7 @@ func putOrganization(ctx echo.Context, org Organization, appID uuid.UUID, ac *sh
 			if errors.Is(err, sql.ErrNoRows) {
 				return errorsx.ErrNotFound
 			}
-			ctx.Logger().Errorf("putOrganization parent: %v", err)
+			ctx.Logger().Error(fmt.Sprintf("putOrganization parent: %v", err))
 			return errorsx.ErrDbUnexpected
 		}
 		if !allowed {
@@ -251,7 +252,7 @@ func putOrganization(ctx echo.Context, org Organization, appID uuid.UUID, ac *sh
 		Returning("*").
 		Exec(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Errorf("putOrganization: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("putOrganization: %v", err))
 		return errorsx.ErrDbUnexpected
 	}
 	affected, err := res.RowsAffected()
@@ -264,7 +265,7 @@ func putOrganization(ctx echo.Context, org Organization, appID uuid.UUID, ac *sh
 	return nil
 }
 
-func deleteOrganization(ctx echo.Context, organizationID, appID uuid.UUID, ac *shared.AccessClaim) (*Organization, error) {
+func deleteOrganization(ctx *echo.Context, organizationID, appID uuid.UUID, ac *shared.AccessClaim) (*Organization, error) {
 	var organization Organization
 	var orgType OrganizationType
 	if err := sdb.Instance().NewRaw(
@@ -274,7 +275,7 @@ func deleteOrganization(ctx echo.Context, organizationID, appID uuid.UUID, ac *s
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, errorsx.ErrNotFound
 		}
-		ctx.Logger().Errorf("deleteOrganization type: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("deleteOrganization type: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 	if orgType == ORGANIZATION_TYPE_CUSTOMER {
@@ -291,7 +292,7 @@ func deleteOrganization(ctx echo.Context, organizationID, appID uuid.UUID, ac *s
 		Returning("*").
 		Exec(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Errorf("deleteOrganization: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("deleteOrganization: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 	affected, err := res.RowsAffected()

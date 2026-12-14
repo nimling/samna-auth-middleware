@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/analytics"
 	"github.com/nimling/samna-auth-middleware/v2/utils"
 )
@@ -41,7 +41,7 @@ func rateSettings() (int, time.Duration) {
 	return limit, period
 }
 
-func rateKey(ctx echo.Context) string {
+func rateKey(ctx *echo.Context) string {
 	key := ctx.RealIP()
 	if cookie, err := ctx.Cookie(analytics.AnonymousCookie); err == nil && cookie.Value != "" {
 		key += "|" + cookie.Value
@@ -49,13 +49,13 @@ func rateKey(ctx echo.Context) string {
 	return key
 }
 
-func respondRateLimited(ctx echo.Context, period time.Duration) error {
+func respondRateLimited(ctx *echo.Context, period time.Duration) error {
 	ctx.Response().Header().Set("Retry-After", strconv.Itoa(int(period.Seconds())))
 	return ctx.String(http.StatusTooManyRequests, "Too Many Requests")
 }
 
 func RateLimit(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(ctx echo.Context) error {
+	return func(ctx *echo.Context) error {
 		limit, period := rateSettings()
 		if !rateLimit.allow(rateKey(ctx), limit, period) {
 			return respondRateLimited(ctx, period)
@@ -67,7 +67,7 @@ func RateLimit(next echo.HandlerFunc) echo.HandlerFunc {
 func RateLimiter(limit int, period time.Duration) echo.MiddlewareFunc {
 	l := &rateLimiter{windows: map[string]*rateWindow{}}
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(ctx echo.Context) error {
+		return func(ctx *echo.Context) error {
 			if !l.allow(ctx.RealIP(), limit, period) {
 				return respondRateLimited(ctx, period)
 			}

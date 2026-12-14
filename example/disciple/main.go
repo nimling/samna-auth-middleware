@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"os/signal"
@@ -11,7 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	sam "github.com/nimling/samna-auth-middleware/v2/disciple/sam"
 	sdb "github.com/nimling/samna-auth-middleware/v2/disciple/sdb"
 	"github.com/nimling/samna-auth-middleware/v2/notification"
@@ -39,7 +41,7 @@ func main() {
 	e := echo.New()
 
 	if _, err := sdb.Init(e.Logger); err != nil {
-		e.Logger.Fatal(err)
+		log.Fatal(err)
 	}
 
 	sam.RegisterStatus(e.Group(uptime.StatusBasePath))
@@ -61,38 +63,37 @@ func main() {
 	runCtx, cancelRun := context.WithCancel(context.Background())
 	defer cancelRun()
 	if err := sam.Init(runCtx); err != nil {
-		e.Logger.Fatal(err)
+		log.Fatal(err)
 	}
-	e.Server.RegisterOnShutdown(notification.EndStreams)
-
 	port := os.Getenv("PORT")
 	if port == "" {
 		port = "8080"
 	}
-	go func() {
-		if err := e.Start(":" + port); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			e.Logger.Fatal(err)
-		}
-	}()
-	<-ctx.Done()
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if err := e.Shutdown(shutdownCtx); err != nil {
-		e.Logger.Errorf("shutdown: %v", err)
+	server := echo.StartConfig{
+		Address:         ":" + port,
+		GracefulTimeout: 10 * time.Second,
+		OnShutdownError: func(err error) { e.Logger.Error(fmt.Sprintf("shutdown: %v", err)) },
+		BeforeServeFunc: func(s *http.Server) error {
+			s.RegisterOnShutdown(notification.EndStreams)
+			return nil
+		},
+	}
+	if err := server.Start(ctx, e); err != nil {
+		log.Fatal(err)
 	}
 	cancelRun()
 	<-sam.Done()
 	if err := sdb.Instance().Close(); err != nil {
-		e.Logger.Errorf("close database: %v", err)
+		e.Logger.Error(fmt.Sprintf("close database: %v", err))
 	}
 }
 
-func actor(ctx echo.Context) uuid.UUID {
+func actor(ctx *echo.Context) uuid.UUID {
 	id, _ := ctx.Get(smw.UserIDKey).(uuid.UUID)
 	return id
 }
 
-func accessError(ctx echo.Context, err error) error {
+func accessError(ctx *echo.Context, err error) error {
 	switch {
 	case errors.Is(err, shared.ErrNoAccess):
 		return ctx.JSON(http.StatusForbidden, map[string]string{"error": "no access"})
@@ -103,25 +104,25 @@ func accessError(ctx echo.Context, err error) error {
 	}
 }
 
-func intQuery(ctx echo.Context, key string, fallback int) int {
+func intQuery(ctx *echo.Context, key string, fallback int) int {
 	if v, err := strconv.Atoi(ctx.QueryParam(key)); err == nil {
 		return v
 	}
 	return fallback
 }
 
-func uuidQuery(ctx echo.Context, key string) *uuid.UUID {
+func uuidQuery(ctx *echo.Context, key string) *uuid.UUID {
 	if v, err := uuid.Parse(ctx.QueryParam(key)); err == nil {
 		return &v
 	}
 	return nil
 }
 
-func graphWindow(ctx echo.Context) shared.GraphWindow {
+func graphWindow(ctx *echo.Context) shared.GraphWindow {
 	return shared.GraphWindow{Width: intQuery(ctx, "width", 0), Sort: ctx.QueryParam("sort"), NextID: uuidQuery(ctx, "next_id")}
 }
 
-func GetAccess(ctx echo.Context) error {
+func GetAccess(ctx *echo.Context) error {
 	objectID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
 		return ctx.JSON(http.StatusBadRequest, map[string]string{"error": "id must be a uuid"})
@@ -134,7 +135,7 @@ func GetAccess(ctx echo.Context) error {
 	return ctx.JSON(http.StatusOK, ac)
 }
 
-func PostAccessBatch(ctx echo.Context) error {
+func PostAccessBatch(ctx *echo.Context) error {
 	var checks []accessCheck
 	if err := ctx.Bind(&checks); err != nil {
 		return ctx.JSON(http.StatusBadRequest, map[string]string{"error": "body must be a list of checks"})
@@ -159,7 +160,7 @@ func PostAccessBatch(ctx echo.Context) error {
 	return ctx.JSON(http.StatusOK, verdicts)
 }
 
-func GetUserAccess(ctx echo.Context) error {
+func GetUserAccess(ctx *echo.Context) error {
 	u, err := sdb.Instance().UserAccess(ctx.Request().Context(), actor(ctx), ctx.Param("target"), 0)
 	if err != nil {
 		return accessError(ctx, err)
@@ -167,7 +168,7 @@ func GetUserAccess(ctx echo.Context) error {
 	return ctx.JSON(http.StatusOK, u)
 }
 
-func GetRootAccess(ctx echo.Context) error {
+func GetRootAccess(ctx *echo.Context) error {
 	ac, err := sdb.Instance().RootAccess(ctx.Request().Context(), actor(ctx), shared.ACCESS_READ)
 	if err != nil {
 		return accessError(ctx, err)
@@ -175,7 +176,7 @@ func GetRootAccess(ctx echo.Context) error {
 	return ctx.JSON(http.StatusOK, ac)
 }
 
-func GetOwnerGraph(ctx echo.Context) error {
+func GetOwnerGraph(ctx *echo.Context) error {
 	nodes, err := sdb.Instance().GetOwnerGraph(ctx.Request().Context(), actor(ctx), uuidQuery(ctx, "start_id"),
 		intQuery(ctx, "depth", 0), shared.ClaimAccess(intQuery(ctx, "access", int(shared.ACCESS_READ))), graphWindow(ctx))
 	if err != nil {
@@ -184,7 +185,7 @@ func GetOwnerGraph(ctx echo.Context) error {
 	return ctx.JSON(http.StatusOK, nodes)
 }
 
-func GetClaimGraph(ctx echo.Context) error {
+func GetClaimGraph(ctx *echo.Context) error {
 	nodes, err := sdb.Instance().GetClaimGraph(ctx.Request().Context(), actor(ctx), uuidQuery(ctx, "start_id"),
 		intQuery(ctx, "depth", 0), shared.ClaimAccess(intQuery(ctx, "access", int(shared.ACCESS_READ))), graphWindow(ctx))
 	if err != nil {
@@ -193,7 +194,7 @@ func GetClaimGraph(ctx echo.Context) error {
 	return ctx.JSON(http.StatusOK, nodes)
 }
 
-func GetOrganizations(ctx echo.Context) error {
+func GetOrganizations(ctx *echo.Context) error {
 	after, limit, err := shared.QueryPage(ctx)
 	if err != nil {
 		return ctx.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -206,7 +207,7 @@ func GetOrganizations(ctx echo.Context) error {
 	return ctx.JSON(http.StatusOK, orgs)
 }
 
-func GetLocations(ctx echo.Context) error {
+func GetLocations(ctx *echo.Context) error {
 	after, limit, err := shared.QueryPage(ctx)
 	if err != nil {
 		return ctx.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})

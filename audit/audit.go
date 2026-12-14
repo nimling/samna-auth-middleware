@@ -2,6 +2,7 @@ package audit
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -36,7 +37,7 @@ func Write(d *shared.DB, operation, auditType, objectType string, objectID, owne
 			lastErr = err
 		}
 		if log := d.Logger; log != nil {
-			log.Errorf("audit.Write %s %s %s:%s: %v", auditType, operation, objectType, objectID, lastErr)
+			log.Error(fmt.Sprintf("audit.Write %s %s %s:%s: %v", auditType, operation, objectType, objectID, lastErr))
 		}
 	}()
 }

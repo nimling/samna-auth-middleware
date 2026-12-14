@@ -6,7 +6,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	psdb "github.com/nimling/samna-auth-middleware/v2/prophet/sdb"
 )
 

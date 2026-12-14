@@ -9,12 +9,12 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	discipledb "github.com/nimling/samna-auth-middleware/v2/disciple/sdb"
 	"github.com/nimling/samna-auth-middleware/v2/dpop"
 )
 
-func authenticateBearer(ctx echo.Context, config *AuthMiddlewareConfig, keyFunc jwt.Keyfunc) error {
+func authenticateBearer(ctx *echo.Context, config *AuthMiddlewareConfig, keyFunc jwt.Keyfunc) error {
 	authHeader := ctx.Request().Header.Get(echo.HeaderAuthorization)
 	if authHeader == "" || !strings.HasPrefix(authHeader, "Bearer ") {
 		return ErrorCredentialMissing
@@ -23,7 +23,7 @@ func authenticateBearer(ctx echo.Context, config *AuthMiddlewareConfig, keyFunc 
 
 	claimUser, err := ValidateToken(ctx.Request(), token, config, keyFunc)
 	if err != nil {
-		ctx.Logger().Errorf("Failed to validate the bearer access_token: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("Failed to validate the bearer access_token: %v", err))
 		return fmt.Errorf("validate bearer token: %w: %w", err, ErrorUnauthorized)
 	}
 

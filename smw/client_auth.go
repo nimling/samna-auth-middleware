@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	sdb "github.com/nimling/samna-auth-middleware/v2/disciple/sdb"
 	"github.com/nimling/samna-auth-middleware/v2/shared"
 	"github.com/nimling/samna-auth-middleware/v2/utils"
@@ -29,7 +29,7 @@ func ClientAuthMiddleware() echo.MiddlewareFunc {
 	debugClients := parseDebugClients()
 
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(ctx echo.Context) error {
+		return func(ctx *echo.Context) error {
 			if debugUserID != nil {
 				ctx.Set(UserIDKey, *debugUserID)
 				StampActor(ctx, *debugUserID)
@@ -60,7 +60,7 @@ func ClientAuthMiddleware() echo.MiddlewareFunc {
 	}
 }
 
-func authenticateClient(ctx echo.Context, debugClients map[string]DebugClient) error {
+func authenticateClient(ctx *echo.Context, debugClients map[string]DebugClient) error {
 	clientID, clientSecret := readClientCredentials(ctx)
 	if clientID == "" || clientSecret == "" {
 		return ErrorCredentialMissing
@@ -102,7 +102,7 @@ func authenticateClient(ctx echo.Context, debugClients map[string]DebugClient) e
 	return nil
 }
 
-func readClientCredentials(ctx echo.Context) (string, string) {
+func readClientCredentials(ctx *echo.Context) (string, string) {
 	auth := ctx.Request().Header.Get(echo.HeaderAuthorization)
 	if strings.HasPrefix(auth, "Basic ") {
 		payload, err := base64.StdEncoding.DecodeString(strings.TrimPrefix(auth, "Basic "))
@@ -116,7 +116,7 @@ func readClientCredentials(ctx echo.Context) (string, string) {
 	return ctx.FormValue("client_id"), ctx.FormValue("client_secret")
 }
 
-func forwardUserToken(ctx echo.Context) error {
+func forwardUserToken(ctx *echo.Context) error {
 	token := ctx.Request().Header.Get(userTokenHeader)
 	if token == "" {
 		return nil
@@ -137,7 +137,7 @@ func forwardUserToken(ctx echo.Context) error {
 	return nil
 }
 
-func forwardUserExternal(ctx echo.Context) error {
+func forwardUserExternal(ctx *echo.Context) error {
 	externalID := ctx.Request().Header.Get(userExternalHeader)
 	if externalID == "" {
 		return nil

@@ -53,10 +53,10 @@ type State struct {
 func (r *Replica) reportStalledCursor(ctx context.Context, reason string) string {
 	state, err := r.GetState(ctx)
 	if err != nil {
-		r.DB.Logger.Errorf("sync: read cursor before reconcile: %v", err)
+		r.DB.Logger.Error(fmt.Sprintf("sync: read cursor before reconcile: %v", err))
 		return fmt.Sprintf("cursor %s, reconciled from a fresh snapshot", reason)
 	}
-	r.DB.Logger.Warnf("sync: cursor %s %s, reconciling from snapshot", state.Cursor, reason)
+	r.DB.Logger.Warn(fmt.Sprintf("sync: cursor %s %s, reconciling from snapshot", state.Cursor, reason))
 	return fmt.Sprintf("cursor %s %s, reconciled from a fresh snapshot", state.Cursor, reason)
 }
 
@@ -97,7 +97,7 @@ func getAppSeed(ctx context.Context, db *shared.DB, interval time.Duration) {
 		if err == nil || ctx.Err() != nil {
 			return
 		}
-		db.Logger.Warnf("sync: %v", err)
+		db.Logger.Warn(fmt.Sprintf("sync: %v", err))
 		select {
 		case <-ctx.Done():
 			return
@@ -109,7 +109,7 @@ func getAppSeed(ctx context.Context, db *shared.DB, interval time.Duration) {
 func putInitiateApps(ctx context.Context, db *shared.DB, interval time.Duration) {
 	for {
 		if _, err := shared.PutInitiateApps(ctx); err != nil && ctx.Err() == nil {
-			db.Logger.Warnf("sync: %v", err)
+			db.Logger.Warn(fmt.Sprintf("sync: %v", err))
 		}
 		select {
 		case <-ctx.Done():
@@ -140,7 +140,7 @@ func (r *Replica) Pull(ctx context.Context) {
 	log := r.DB.Logger
 	report := func(err error) {
 		if err != nil && ctx.Err() == nil {
-			log.Errorf("sync: %v", err)
+			log.Error(fmt.Sprintf("sync: %v", err))
 		}
 	}
 	if state, err := r.GetState(ctx); err != nil {
@@ -177,7 +177,7 @@ func (r *Replica) Pull(ctx context.Context) {
 			if r.Peer == nil && time.Since(moved) >= moveInterval {
 				moved = time.Now()
 				if err := r.Move(ctx); errors.Is(err, client.ErrNotHome) {
-					log.Warnf("sync: %v, keeping the prophet the disciple is bound to", err)
+					log.Warn(fmt.Sprintf("sync: %v, keeping the prophet the disciple is bound to", err))
 				} else {
 					report(err)
 				}
@@ -317,8 +317,8 @@ func (r *Replica) applyPeerPayload(ctx context.Context, tx bun.Tx, payload SyncP
 		return err
 	}
 	if !applied {
-		r.DB.Logger.Warnf("peer sync: %s %s from prophet %s refused, recorded in claimius.peer_collision",
-			payload.EventType, payload.SyncCursor, r.Peer.Prophet)
+		r.DB.Logger.Warn(fmt.Sprintf("peer sync: %s %s from prophet %s refused, recorded in claimius.peer_collision",
+			payload.EventType, payload.SyncCursor, r.Peer.Prophet))
 	}
 	return nil
 }

@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	sdb "github.com/nimling/samna-auth-middleware/v2/disciple/sdb"
 	"github.com/nimling/samna-auth-middleware/v2/smw"
 	"golang.org/x/crypto/bcrypt"
@@ -49,9 +49,9 @@ func getClientStatus(clientID uuid.UUID, secret string) int {
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
 	req.SetBasicAuth(clientID.String(), secret)
 	rec := httptest.NewRecorder()
-	handler := smw.ClientAuthMiddleware()(func(c echo.Context) error { return c.NoContent(http.StatusOK) })
+	handler := smw.ClientAuthMiddleware()(func(c *echo.Context) error { return c.NoContent(http.StatusOK) })
 	if err := handler(e.NewContext(req, rec)); err != nil {
-		e.HTTPErrorHandler(err, e.NewContext(req, rec))
+		e.HTTPErrorHandler(e.NewContext(req, rec), err)
 	}
 	return rec.Code
 }

@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/analytics"
 	sdb "github.com/nimling/samna-auth-middleware/v2/disciple/sdb"
 	"github.com/nimling/samna-auth-middleware/v2/shared"
@@ -143,7 +143,7 @@ func serveGuard(t *testing.T, object uuid.UUID, required shared.ClaimAccess, req
 	t.Cleanup(server.Close)
 	_ = userAuthHandlerAgainst(t, server, nil)
 	mw := smw.UserAuthMiddleware(nil)
-	handler := mw(func(ctx echo.Context) error {
+	handler := mw(func(ctx *echo.Context) error {
 		userID, _ := ctx.Get(smw.UserIDKey).(uuid.UUID)
 		ac, err := sdb.Instance().MutationAccess(ctx.Request().Context(), userID, object, shared.OBJECT_TYPE_ORGANIZATION, required)
 		if err != nil {
@@ -423,7 +423,7 @@ func TestTheGuardRedactsTheCodeFromTheRequestAndTheSpan(t *testing.T) {
 	t.Cleanup(server.Close)
 	_ = userAuthHandlerAgainst(t, server, nil)
 	var seen guardAnswer
-	handler := smw.TelemetryMiddleware()(smw.UserAuthMiddleware(nil)(func(ctx echo.Context) error {
+	handler := smw.TelemetryMiddleware()(smw.UserAuthMiddleware(nil)(func(ctx *echo.Context) error {
 		seen.Query = ctx.Request().URL.RawQuery + "|" + ctx.Request().RequestURI + "|" + ctx.QueryParam(smw.CodeParam)
 		return ctx.NoContent(http.StatusOK)
 	}))
@@ -646,7 +646,7 @@ func TestAnAnonymousRequestIsRateLimitedFromTheEnvironment(t *testing.T) {
 		if value != "" {
 			req.Header.Set(smw.CodeHeader, value)
 		}
-		req.Header.Set("X-Real-IP", ip)
+		req.RemoteAddr = ip + ":1234"
 		rec, _ := serveGuard(t, f.org, shared.ACCESS_READ, req)
 		return rec
 	}
@@ -755,7 +755,7 @@ func TestAnonymousMiddlewareResolvesOnlyWhenNoActorIsSet(t *testing.T) {
 	server := newAuthServerWithFailingRefresh(t)
 	t.Cleanup(server.Close)
 	_ = userAuthHandlerAgainst(t, server, nil)
-	handler := smw.AnonymousMiddleware(func(ctx echo.Context) error {
+	handler := smw.AnonymousMiddleware(func(ctx *echo.Context) error {
 		userID, _ := ctx.Get(smw.UserIDKey).(uuid.UUID)
 		ac, err := sdb.Instance().MutationAccess(ctx.Request().Context(), userID, f.org, shared.OBJECT_TYPE_ORGANIZATION, shared.ACCESS_READ)
 		if err != nil {

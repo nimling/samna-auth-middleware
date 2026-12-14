@@ -68,13 +68,13 @@ func enqueue(j job) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.closed {
-		r.logger.Errorf("notification %q dropped: the runner has ended", j.in.Title)
+		r.logger.Error(fmt.Sprintf("notification %q dropped: the runner has ended", j.in.Title))
 		return
 	}
 	select {
 	case r.jobs <- j:
 	default:
-		r.logger.Errorf("notification %q dropped: job queue full", j.in.Title)
+		r.logger.Error(fmt.Sprintf("notification %q dropped: job queue full", j.in.Title))
 	}
 }
 
@@ -133,7 +133,7 @@ func (r *runner) exec(ctx context.Context, j job) {
 			strings.Join(placeholders, ", "),
 		)
 		if err := r.db.NewRaw(query, args...).Scan(ctx, &count); err != nil {
-			r.logger.Errorf("notification WriteUser exec: %v", err)
+			r.logger.Error(fmt.Sprintf("notification WriteUser exec: %v", err))
 		}
 		return
 	}
@@ -142,6 +142,6 @@ func (r *runner) exec(ctx context.Context, j job) {
 		in.AppID, in.Title, in.Description, style, in.Type, in.Link,
 		j.objectType, j.objectID, in.CreatedBy, in.OwnerID, in.RepeatsAt,
 	).Scan(ctx, &count); err != nil {
-		r.logger.Errorf("notification Write exec: %v", err)
+		r.logger.Error(fmt.Sprintf("notification Write exec: %v", err))
 	}
 }

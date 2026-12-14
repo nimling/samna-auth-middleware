@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/bff"
 )
 
@@ -40,7 +40,7 @@ func prophetStub(t *testing.T) *forwardCapture {
 	return capture
 }
 
-func subscribeContext(t *testing.T, method string, body string) (echo.Context, *httptest.ResponseRecorder) {
+func subscribeContext(t *testing.T, method string, body string) (*echo.Context, *httptest.ResponseRecorder) {
 	t.Helper()
 	t.Setenv("SAUTH_APP_SLUG", "docs")
 	e := echo.New()
@@ -48,8 +48,7 @@ func subscribeContext(t *testing.T, method string, body string) (echo.Context, *
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
 	rec := httptest.NewRecorder()
 	ctx := e.NewContext(req, rec)
-	ctx.SetParamNames("app_slug")
-	ctx.SetParamValues("docs")
+	ctx.SetPathValues(echo.PathValues{{Name: "app_slug", Value: "docs"}})
 	return ctx, rec
 }
 

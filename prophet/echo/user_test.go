@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	pecho "github.com/nimling/samna-auth-middleware/v2/prophet/echo"
 )
 
@@ -19,8 +19,7 @@ func TestPutUserRefusesTheUserImage(t *testing.T) {
 	ctx := e.NewContext(req, rec)
 	ctx.Set("app_id", uuid.New())
 	ctx.Set("request_id", uuid.New())
-	ctx.SetParamNames("id")
-	ctx.SetParamValues(uuid.NewString())
+	ctx.SetPathValues(echo.PathValues{{Name: "id", Value: uuid.NewString()}})
 	if err := pecho.PutUser(ctx); err != nil {
 		t.Fatalf("handler returned %v", err)
 	}

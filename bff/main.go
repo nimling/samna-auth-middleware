@@ -2,7 +2,7 @@ package bff
 
 import (
 	"context"
-	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httputil"
 	"net/url"
@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/client"
 	h "github.com/nimling/samna-auth-middleware/v2/disciple/echo"
 	sam "github.com/nimling/samna-auth-middleware/v2/disciple/sam"
@@ -53,6 +53,7 @@ func ConfigFromEnv() Config {
 
 func Serve(ctx context.Context, config Config) error {
 	e := echo.New()
+	e.IPExtractor = echo.ExtractIPFromXFFHeader()
 
 	if _, err := sdb.Init(e.Logger); err != nil {
 		return err
@@ -86,7 +87,7 @@ func Serve(ctx context.Context, config Config) error {
 		e.GET("/*", echo.WrapHandler(proxy), siteGate)
 	} else {
 		staticDir := config.StaticDir
-		e.GET("/*", func(c echo.Context) error {
+		e.GET("/*", func(c *echo.Context) error {
 			filePath := staticDir + c.Request().URL.Path
 			if _, statErr := os.Stat(filePath); statErr == nil {
 				return c.File(filePath)
@@ -100,34 +101,27 @@ func Serve(ctx context.Context, config Config) error {
 	if err := sam.Init(runCtx); err != nil {
 		return err
 	}
-	e.Server.RegisterOnShutdown(notification.EndStreams)
-
-	served := make(chan error, 1)
-	go func() {
-		if err := e.Start(":" + config.Port); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			served <- err
-		}
-		close(served)
-	}()
-	select {
-	case err := <-served:
-		return err
-	case <-ctx.Done():
+	server := echo.StartConfig{
+		Address:         ":" + config.Port,
+		GracefulTimeout: shutdownTimeout,
+		OnShutdownError: func(err error) { e.Logger.Error(fmt.Sprintf("shutdown: %v", err)) },
+		BeforeServeFunc: func(s *http.Server) error {
+			s.RegisterOnShutdown(notification.EndStreams)
+			return nil
+		},
 	}
-	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
-	defer cancel()
-	if err := e.Shutdown(shutdownCtx); err != nil {
-		e.Logger.Errorf("shutdown: %v", err)
+	if err := server.Start(ctx, e); err != nil {
+		return err
 	}
 	cancelRun()
 	<-sam.Done()
 	return sdb.Instance().Close()
 }
 
-func GetSession(ctx echo.Context) error {
+func GetSession(ctx *echo.Context) error {
 	target, err := url.Parse(utils.Cfg().Endpoint)
 	if err != nil || target.Host == "" {
-		ctx.Logger().Errorf("session handoff: SAUTH_ENDPOINT is not a url: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("session handoff: SAUTH_ENDPOINT is not a url: %v", err))
 		return ctx.String(http.StatusBadGateway, "session handoff failed")
 	}
 	scheme := ctx.Scheme()

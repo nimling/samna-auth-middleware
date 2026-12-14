@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/client"
 	"github.com/nimling/samna-auth-middleware/v2/disciple/sam"
 	psam "github.com/nimling/samna-auth-middleware/v2/prophet/sam"
@@ -41,7 +41,7 @@ func TestProfileEntriesCarryASchemaAndAValue(t *testing.T) {
 
 	e := echo.New()
 	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c echo.Context) error {
+		return func(c *echo.Context) error {
 			c.Set("request_id", uuid.New())
 			return next(c)
 		}
@@ -160,7 +160,7 @@ func TestUserNameIsReservedOncePerApp(t *testing.T) {
 
 	e := echo.New()
 	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c echo.Context) error {
+		return func(c *echo.Context) error {
 			c.Set("request_id", uuid.New())
 			return next(c)
 		}

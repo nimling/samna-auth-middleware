@@ -4,8 +4,8 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/labstack/echo/v4"
-	"github.com/nimling/nimbody"
+	"github.com/labstack/echo/v5"
+	"github.com/nimling/nimbody/v2"
 )
 
 func bunNullColumns(model any) []string {
@@ -72,7 +72,7 @@ func validatorOf(model any) *nimbody.BodyValidator {
 	return nil
 }
 
-func (u *SamnaUser) Bind(ctx echo.Context) error {
+func (u *SamnaUser) Bind(ctx *echo.Context) error {
 	return u.Body.Bound(ctx, u)
 }
 
@@ -80,7 +80,7 @@ func (u *SamnaUser) PatchNulls() []string {
 	return bunNullColumns(u)
 }
 
-func (o *Organization) Bind(ctx echo.Context) error {
+func (o *Organization) Bind(ctx *echo.Context) error {
 	return o.Body.Bound(ctx, o)
 }
 
@@ -88,7 +88,7 @@ func (o *Organization) PatchNulls() []string {
 	return bunNullColumns(o)
 }
 
-func (l *Location) Bind(ctx echo.Context) error {
+func (l *Location) Bind(ctx *echo.Context) error {
 	return l.Body.Bound(ctx, l)
 }
 
@@ -96,7 +96,7 @@ func (l *Location) PatchNulls() []string {
 	return bunNullColumns(l)
 }
 
-func (c *Claim) Bind(ctx echo.Context) error {
+func (c *Claim) Bind(ctx *echo.Context) error {
 	return c.Body.Bound(ctx, c)
 }
 
@@ -104,7 +104,7 @@ func (c *Claim) PatchNulls() []string {
 	return bunNullColumns(c)
 }
 
-func (a *Asset) Bind(ctx echo.Context) error {
+func (a *Asset) Bind(ctx *echo.Context) error {
 	return a.Body.Bound(ctx, a)
 }
 
@@ -112,7 +112,7 @@ func (a *Asset) PatchNulls() []string {
 	return bunNullColumns(a)
 }
 
-func (s *SamnaSecret) Bind(ctx echo.Context) error {
+func (s *SamnaSecret) Bind(ctx *echo.Context) error {
 	return s.Body.Bound(ctx, s)
 }
 
@@ -120,7 +120,7 @@ func (s *SamnaSecret) PatchNulls() []string {
 	return bunNullColumns(s)
 }
 
-func (f *ObjectField) Bind(ctx echo.Context) error {
+func (f *ObjectField) Bind(ctx *echo.Context) error {
 	return f.Body.Bound(ctx, f)
 }
 
@@ -128,7 +128,7 @@ func (f *ObjectField) PatchNulls() []string {
 	return bunNullColumns(f)
 }
 
-func (f *UserField) Bind(ctx echo.Context) error {
+func (f *UserField) Bind(ctx *echo.Context) error {
 	return f.Body.Bound(ctx, f)
 }
 
@@ -136,7 +136,7 @@ func (f *UserField) PatchNulls() []string {
 	return bunNullColumns(f)
 }
 
-func (r *UserRelation) Bind(ctx echo.Context) error {
+func (r *UserRelation) Bind(ctx *echo.Context) error {
 	return r.Body.Bound(ctx, r)
 }
 
@@ -144,34 +144,34 @@ func (r *UserRelation) PatchNulls() []string {
 	return bunNullColumns(r)
 }
 
-func (t *SamnaUserToken) Bind(ctx echo.Context) error {
+func (t *SamnaUserToken) Bind(ctx *echo.Context) error {
 	return t.Body.Bound(ctx, t)
 }
 
-func (e *SamnaUserExternal) Bind(ctx echo.Context) error {
+func (e *SamnaUserExternal) Bind(ctx *echo.Context) error {
 	return e.Body.Bound(ctx, e)
 }
 
-func (g *SamnaUserGuest) Bind(ctx echo.Context) error {
+func (g *SamnaUserGuest) Bind(ctx *echo.Context) error {
 	return g.Body.Bound(ctx, g)
 }
 
-func (uc *UserClaim) Bind(ctx echo.Context) error {
+func (uc *UserClaim) Bind(ctx *echo.Context) error {
 	return uc.Body.Bound(ctx, uc)
 }
 
-func (co *ClaimObject) Bind(ctx echo.Context) error {
+func (co *ClaimObject) Bind(ctx *echo.Context) error {
 	return co.Body.Bound(ctx, co)
 }
 
-func (a *ObjectAsset) Bind(ctx echo.Context) error {
+func (a *ObjectAsset) Bind(ctx *echo.Context) error {
 	return a.Body.Bound(ctx, a)
 }
 
-func (c *AppCost) Bind(ctx echo.Context) error {
+func (c *AppCost) Bind(ctx *echo.Context) error {
 	return c.Body.Bound(ctx, c)
 }
 
-func (c *AppCostInput) Bind(ctx echo.Context) error {
+func (c *AppCostInput) Bind(ctx *echo.Context) error {
 	return c.Body.Bound(ctx, c)
 }

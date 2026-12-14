@@ -2,12 +2,13 @@ package smw
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/analytics"
 	"github.com/nimling/samna-auth-middleware/v2/client"
 	sdb "github.com/nimling/samna-auth-middleware/v2/disciple/sdb"
@@ -32,7 +33,7 @@ const (
 	codeSourceCookie
 )
 
-func readCode(ctx echo.Context) (string, codeSource) {
+func readCode(ctx *echo.Context) (string, codeSource) {
 	req := ctx.Request()
 	query := req.URL.Query()
 	if query.Has(CodeParam) {
@@ -55,7 +56,7 @@ func readCode(ctx echo.Context) (string, codeSource) {
 	return "", codeSourceNone
 }
 
-func writeCodeCookie(ctx echo.Context, value string, maxAge int, expires *time.Time) {
+func writeCodeCookie(ctx *echo.Context, value string, maxAge int, expires *time.Time) {
 	cookie := &http.Cookie{
 		Name:     CodeCookie,
 		Value:    value,
@@ -75,28 +76,28 @@ func writeCodeCookie(ctx echo.Context, value string, maxAge int, expires *time.T
 	ctx.SetCookie(cookie)
 }
 
-func clearCodeCookie(ctx echo.Context) {
+func clearCodeCookie(ctx *echo.Context) {
 	writeCodeCookie(ctx, "", -1, nil)
 }
 
-func isNavigationGet(ctx echo.Context) bool {
+func isNavigationGet(ctx *echo.Context) bool {
 	return ctx.Request().Method == http.MethodGet && isNavigation(ctx)
 }
 
-func respondCodeStripped(ctx echo.Context) error {
+func respondCodeStripped(ctx *echo.Context) error {
 	return ctx.Redirect(http.StatusSeeOther, ctx.Request().URL.RequestURI())
 }
 
-func respondCodeRefused(ctx echo.Context) error {
+func respondCodeRefused(ctx *echo.Context) error {
 	return ctx.String(http.StatusUnauthorized, "Unauthorized")
 }
 
-func respondUnavailable(ctx echo.Context, what string, err error) error {
-	ctx.Logger().Errorf("%s: %v", what, err)
+func respondUnavailable(ctx *echo.Context, what string, err error) error {
+	ctx.Logger().Error(fmt.Sprintf("%s: %v", what, err))
 	return ctx.String(http.StatusServiceUnavailable, "Service Unavailable")
 }
 
-func serveCode(ctx echo.Context, value string, source codeSource, proceed echo.HandlerFunc) error {
+func serveCode(ctx *echo.Context, value string, source codeSource, proceed echo.HandlerFunc) error {
 	ctx.Response().Header().Set("Referrer-Policy", "no-referrer")
 	reqCtx := ctx.Request().Context()
 	public, err := sdb.Instance().GetPublicClaims(reqCtx, uuid.Nil)
@@ -145,7 +146,7 @@ func serveCode(ctx echo.Context, value string, source codeSource, proceed echo.H
 	return proceed(ctx)
 }
 
-func serveInviteLogin(ctx echo.Context, value string) error {
+func serveInviteLogin(ctx *echo.Context, value string) error {
 	login := getLoginPath()
 	if login == "" || !isNavigationGet(ctx) {
 		return respondCodeRefused(ctx)
@@ -164,7 +165,7 @@ func anonymousDB() *shared.DB {
 	return nil
 }
 
-func anonymousApp(ctx echo.Context, db *shared.DB) (uuid.UUID, error) {
+func anonymousApp(ctx *echo.Context, db *shared.DB) (uuid.UUID, error) {
 	if !db.Prophet {
 		return uuid.Nil, nil
 	}
@@ -181,7 +182,7 @@ func anonymousApp(ctx echo.Context, db *shared.DB) (uuid.UUID, error) {
 }
 
 func AnonymousMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(ctx echo.Context) error {
+	return func(ctx *echo.Context) error {
 		if userID, ok := ctx.Get(UserIDKey).(uuid.UUID); ok && userID != uuid.Nil {
 			return next(ctx)
 		}
@@ -190,7 +191,7 @@ func AnonymousMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 	}
 }
 
-func serveAnonymous(ctx echo.Context, value string, source codeSource, proceed echo.HandlerFunc) error {
+func serveAnonymous(ctx *echo.Context, value string, source codeSource, proceed echo.HandlerFunc) error {
 	if limit, period := rateSettings(); !rateLimit.allow(rateKey(ctx), limit, period) {
 		return respondRateLimited(ctx, period)
 	}
@@ -249,7 +250,10 @@ func serveAnonymous(ctx echo.Context, value string, source codeSource, proceed e
 	ctx.Set(UserIDKey, userID)
 	StampActor(ctx, userID)
 	ctx.Set(AnonymousKey, analytics.AnonymousID(ctx))
-	res := ctx.Response()
+	res, err := echo.UnwrapResponse(ctx.Response())
+	if err != nil {
+		return err
+	}
 	res.Before(func() {
 		if res.Status == http.StatusForbidden {
 			res.Status = http.StatusUnauthorized

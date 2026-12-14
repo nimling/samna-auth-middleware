@@ -1,15 +1,16 @@
 package echo
 
 import (
+	"fmt"
 	"net/http"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/encryption"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/respond"
 	sdb "github.com/nimling/samna-auth-middleware/v2/prophet/sdb"
 )
 
-func GetSamApp(ctx echo.Context) error {
+func GetSamApp(ctx *echo.Context) error {
 	app, ok := ctx.Get("app").(SamnaApp)
 	if !ok {
 		return respond.Error(ctx, http.StatusBadRequest, "Missing app context")
@@ -17,7 +18,7 @@ func GetSamApp(ctx echo.Context) error {
 
 	seed, err := encryption.UnwrapAtRest(app.PrivateSeed)
 	if err != nil {
-		ctx.Logger().Errorf("GetSamApp open seed of app %s: %v", app.Slug, err)
+		ctx.Logger().Error(fmt.Sprintf("GetSamApp open seed of app %s: %v", app.Slug, err))
 		return respond.Error(ctx, http.StatusInternalServerError, "App seed unavailable")
 	}
 
@@ -29,7 +30,7 @@ func GetSamApp(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, app, 1)
 }
 
-func GetSamInitiateApps(ctx echo.Context) error {
+func GetSamInitiateApps(ctx *echo.Context) error {
 	app, ok := ctx.Get("app").(SamnaApp)
 	if !ok {
 		return respond.Error(ctx, http.StatusBadRequest, "Missing app context")
@@ -45,7 +46,7 @@ func GetSamInitiateApps(ctx echo.Context) error {
 		Order("slug").
 		Scan(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Errorf("GetSamInitiateApps of app %s: %v", app.Slug, err)
+		ctx.Logger().Error(fmt.Sprintf("GetSamInitiateApps of app %s: %v", app.Slug, err))
 		return respond.Error(ctx, http.StatusInternalServerError, "App list query failed")
 	}
 

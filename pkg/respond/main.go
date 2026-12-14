@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/uptrace/bun"
 )
 
@@ -65,15 +65,15 @@ var (
 
 const defaultPageSize = 20
 
-func Redirect(ctx echo.Context, statusCode int, url string) error {
+func Redirect(ctx *echo.Context, statusCode int, url string) error {
 	return ctx.Redirect(statusCode, url)
 }
 
-func Stream(ctx echo.Context, statusCode int, contentType string, r io.Reader) error {
+func Stream(ctx *echo.Context, statusCode int, contentType string, r io.Reader) error {
 	return ctx.Stream(statusCode, contentType, r)
 }
 
-func ParseInclude(ctx echo.Context) map[string]bool {
+func ParseInclude(ctx *echo.Context) map[string]bool {
 	include := make(map[string]bool)
 	param := ctx.QueryParam("include")
 	if param == "" {
@@ -88,7 +88,7 @@ func ParseInclude(ctx echo.Context) map[string]bool {
 	return include
 }
 
-func JSON(ctx echo.Context, statusCode int, data interface{}, count int) error {
+func JSON(ctx *echo.Context, statusCode int, data interface{}, count int) error {
 	rt := reflect.TypeOf(data)
 
 	requestID, ok := ctx.Get("request_id").(uuid.UUID)
@@ -125,7 +125,7 @@ func JSON(ctx echo.Context, statusCode int, data interface{}, count int) error {
 	return enc.Encode(returnData)
 }
 
-func Error(ctx echo.Context, statusCode int, message string) error {
+func Error(ctx *echo.Context, statusCode int, message string) error {
 	requestID, ok := ctx.Get("request_id").(uuid.UUID)
 	if !ok {
 		err := errors.New("Missing request_id in context")
@@ -149,7 +149,7 @@ func Error(ctx echo.Context, statusCode int, message string) error {
 	return enc.Encode(returnData)
 }
 
-func NoContent(ctx echo.Context, statusCode int) error {
+func NoContent(ctx *echo.Context, statusCode int) error {
 	requestID, ok := ctx.Get("request_id").(uuid.UUID)
 	if !ok {
 		err := errors.New("Missing request_id in context")
@@ -170,7 +170,7 @@ func NoContent(ctx echo.Context, statusCode int) error {
 	return enc.Encode(returnData)
 }
 
-func InitPagination(ctx echo.Context, limit *int, column *string) error {
+func InitPagination(ctx *echo.Context, limit *int, column *string) error {
 	params := ctx.QueryParams()
 
 	pagination := Pagination{
@@ -213,14 +213,14 @@ func InitPagination(ctx echo.Context, limit *int, column *string) error {
 		if len(cursorString) > 0 {
 			decodedCursor, err := base64.StdEncoding.DecodeString(cursorString)
 			if err != nil {
-				ctx.Logger().Warnf("invalid query params: %v", err)
+				ctx.Logger().Warn("invalid query params", "error", err)
 				return err
 			}
 
 			var cursor PageCursor
 			err = json.Unmarshal(decodedCursor, &cursor)
 			if err != nil {
-				ctx.Logger().Warnf("invalid query params: %v", err)
+				ctx.Logger().Warn("invalid query params", "error", err)
 				return err
 			}
 
@@ -249,7 +249,7 @@ func InitPagination(ctx echo.Context, limit *int, column *string) error {
 	return nil
 }
 
-func GetPagination(ctx echo.Context) *Pagination {
+func GetPagination(ctx *echo.Context) *Pagination {
 	pagination, ok := ctx.Get("pagination").(Pagination)
 	if !ok {
 		panic("Missing pagination in context")
@@ -264,7 +264,7 @@ func (p *Pagination) Offset() int {
 	return 0
 }
 
-func PaginationQuery(ctx echo.Context) func(query *bun.SelectQuery) *bun.SelectQuery {
+func PaginationQuery(ctx *echo.Context) func(query *bun.SelectQuery) *bun.SelectQuery {
 	pagination, ok := ctx.Get("pagination").(Pagination)
 	if !ok {
 		err := errors.New("missing pagination in context")
@@ -275,22 +275,22 @@ func PaginationQuery(ctx echo.Context) func(query *bun.SelectQuery) *bun.SelectQ
 		if pagination.PrevCursor != nil {
 			cursor := pagination.PrevCursor
 			if cursor.Order == "asc" || cursor.Order == "ASC" {
-				query = query.Order(cursor.Column+" ASC").Where("? > ?", cursor.Column, cursor.ID).Limit(cursor.Limit)
+				query = query.Order(cursor.Column+" ASC").Where("? > ?", cursor.Column, cursor.ID).Limit(int64(cursor.Limit))
 			} else {
-				query = query.Order(cursor.Column+" DESC").Where("? < ?", cursor.Column, cursor.ID).Limit(cursor.Limit)
+				query = query.Order(cursor.Column+" DESC").Where("? < ?", cursor.Column, cursor.ID).Limit(int64(cursor.Limit))
 			}
 		} else if pagination.Page > 1 {
-			query = query.Order(pagination.Column + " " + pagination.Order).Limit(pagination.Limit).
-				Offset((pagination.Page - 1) * pagination.Limit)
+			query = query.Order(pagination.Column + " " + pagination.Order).Limit(int64(pagination.Limit)).
+				Offset(int64((pagination.Page - 1) * pagination.Limit))
 		} else {
-			query = query.Order(pagination.Column + " " + pagination.Order).Limit(pagination.Limit)
+			query = query.Order(pagination.Column + " " + pagination.Order).Limit(int64(pagination.Limit))
 		}
 
 		return query
 	}
 }
 
-func (r *ReturnObject) WithPagination(ctx echo.Context, count, total int) {
+func (r *ReturnObject) WithPagination(ctx *echo.Context, count, total int) {
 	paginationObj, ok := ctx.Get("pagination").(Pagination)
 	if ok {
 		returnPagination := &ReturnPagination{
@@ -356,7 +356,7 @@ func (r *ReturnObject) WithPagination(ctx echo.Context, count, total int) {
 							lastID = parsedID
 							hasLastItem = true
 						} else {
-							ctx.Logger().Warnf("Failed to parse ID as UUID: %v", err)
+							ctx.Logger().Warn("Failed to parse ID as UUID", "error", err)
 						}
 					}
 				} else {

@@ -3,6 +3,7 @@ package sam
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -61,7 +62,7 @@ func Init(ctx context.Context) error {
 		for {
 			var peers []shared.ProphetPeer
 			if err := db.NewSelect().Model(&peers).Scan(ctx); err != nil && ctx.Err() == nil {
-				db.Logger.Errorf("peer sync: read prophet_peer: %v", err)
+				db.Logger.Error(fmt.Sprintf("peer sync: read prophet_peer: %v", err))
 			}
 			for i := range peers {
 				if started[peers[i].ID] {

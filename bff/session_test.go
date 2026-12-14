@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/bff"
 	"github.com/nimling/samna-auth-middleware/v2/client"
 )
@@ -46,6 +46,7 @@ func TestGetSessionProxiesTheHandoffToTheProphetWithTheBrowserHostForwarded(t *t
 	e := echo.New()
 	req := httptest.NewRequest(http.MethodGet, "/api/auth/session?handoff=abc123&next=%2Fguarded%2Fpage", nil)
 	req.Host = "docs.example:4300"
+	req.RemoteAddr = "10.0.0.1:1234"
 	req.Header.Set(echo.HeaderXForwardedProto, "https")
 	rec := httptest.NewRecorder()
 	ctx := e.NewContext(req, rec)

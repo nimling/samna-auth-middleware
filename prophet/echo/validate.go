@@ -5,21 +5,21 @@ import (
 	"net/mail"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 )
 
-func (u *SamnaUser) Bind(ctx echo.Context) error     { return u.Body.Bound(ctx, u) }
-func (o *Organization) Bind(ctx echo.Context) error  { return o.Body.Bound(ctx, o) }
-func (l *Location) Bind(ctx echo.Context) error      { return l.Body.Bound(ctx, l) }
-func (c *Claim) Bind(ctx echo.Context) error         { return c.Body.Bound(ctx, c) }
-func (uc *UserClaim) Bind(ctx echo.Context) error    { return uc.Body.Bound(ctx, uc) }
-func (co *ClaimObject) Bind(ctx echo.Context) error  { return co.Body.Bound(ctx, co) }
-func (sc *SamnaClient) Bind(ctx echo.Context) error  { return sc.Body.Bound(ctx, sc) }
-func (ss *SamnaSecret) Bind(ctx echo.Context) error  { return ss.Body.Bound(ctx, ss) }
-func (ur *UserRelation) Bind(ctx echo.Context) error { return ur.Body.Bound(ctx, ur) }
-func (a *Asset) Bind(ctx echo.Context) error         { return a.Body.Bound(ctx, a) }
-func (of *ObjectField) Bind(ctx echo.Context) error  { return of.Body.Bound(ctx, of) }
-func (uf *UserField) Bind(ctx echo.Context) error    { return uf.Body.Bound(ctx, uf) }
+func (u *SamnaUser) Bind(ctx *echo.Context) error     { return u.Body.Bound(ctx, u) }
+func (o *Organization) Bind(ctx *echo.Context) error  { return o.Body.Bound(ctx, o) }
+func (l *Location) Bind(ctx *echo.Context) error      { return l.Body.Bound(ctx, l) }
+func (c *Claim) Bind(ctx *echo.Context) error         { return c.Body.Bound(ctx, c) }
+func (uc *UserClaim) Bind(ctx *echo.Context) error    { return uc.Body.Bound(ctx, uc) }
+func (co *ClaimObject) Bind(ctx *echo.Context) error  { return co.Body.Bound(ctx, co) }
+func (sc *SamnaClient) Bind(ctx *echo.Context) error  { return sc.Body.Bound(ctx, sc) }
+func (ss *SamnaSecret) Bind(ctx *echo.Context) error  { return ss.Body.Bound(ctx, ss) }
+func (ur *UserRelation) Bind(ctx *echo.Context) error { return ur.Body.Bound(ctx, ur) }
+func (a *Asset) Bind(ctx *echo.Context) error         { return a.Body.Bound(ctx, a) }
+func (of *ObjectField) Bind(ctx *echo.Context) error  { return of.Body.Bound(ctx, of) }
+func (uf *UserField) Bind(ctx *echo.Context) error    { return uf.Body.Bound(ctx, uf) }
 
 var commonForbiddenKeys = []string{
 	"id", "app_id", "created_by", "created_at", "updated_at", "deleted_at",

@@ -3,6 +3,7 @@ package echo
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -11,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/azure"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/errorsx"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/respond"
@@ -47,7 +48,7 @@ func GetAssetURL(app SamnaApp, assetID uuid.UUID) string {
 	return origin.Scheme + "://" + origin.Host + path
 }
 
-func GetAssets(ctx echo.Context) error {
+func GetAssets(ctx *echo.Context) error {
 	appID := ctx.Get("app_id").(uuid.UUID)
 
 	assets := make([]Asset, 0)
@@ -60,7 +61,7 @@ func GetAssets(ctx echo.Context) error {
 		ScanAndCount(ctx.Request().Context())
 
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "")
 	}
 
@@ -69,15 +70,15 @@ func GetAssets(ctx echo.Context) error {
 		assets[i].AssetURL = GetAssetURL(app, assets[i].ID)
 	}
 
-	return respond.JSON(ctx, http.StatusOK, assets, amount)
+	return respond.JSON(ctx, http.StatusOK, assets, int(amount))
 }
 
-func GetAsset(ctx echo.Context) error {
+func GetAsset(ctx *echo.Context) error {
 	appID := ctx.Get("app_id").(uuid.UUID)
 
 	assetID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusBadRequest, "")
 	}
 
@@ -95,7 +96,7 @@ func GetAsset(ctx echo.Context) error {
 		if errors.Is(err, sql.ErrNoRows) {
 			return respond.Error(ctx, http.StatusNotFound, "")
 		}
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "")
 	}
 
@@ -105,12 +106,12 @@ func GetAsset(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, asset, 1)
 }
 
-func GetAssetData(ctx echo.Context) error {
+func GetAssetData(ctx *echo.Context) error {
 	appID := ctx.Get("app_id").(uuid.UUID)
 
 	assetID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusBadRequest, "")
 	}
 
@@ -128,19 +129,19 @@ func GetAssetData(ctx echo.Context) error {
 		if errors.Is(err, sql.ErrNoRows) {
 			return respond.Error(ctx, http.StatusNotFound, "")
 		}
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "")
 	}
 
 	blobClient, err := azure.GetBlobClient(ctx, asset.AppID, asset.ID)
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "")
 	}
 
 	resp, err := blobClient.DownloadStream(ctx.Request().Context(), nil)
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "")
 	}
 	defer resp.Body.Close()
@@ -148,13 +149,13 @@ func GetAssetData(ctx echo.Context) error {
 	return respond.Stream(ctx, http.StatusOK, asset.MimeType, resp.Body)
 }
 
-func PostAsset(ctx echo.Context) error {
+func PostAsset(ctx *echo.Context) error {
 	formFile, _ := ctx.FormFile("file")
 
 	var req BodyAsset
 	if formFile == nil {
 		if err := ctx.Bind(&req); err != nil {
-			ctx.Logger().Error(err)
+			ctx.Logger().Error(err.Error())
 			return respond.Error(ctx, http.StatusBadRequest, "")
 		}
 		if req.ObjectType == nil || req.ObjectID == nil || req.Name == nil || req.MimeType == nil || req.OwnerID == nil || req.CreatedBy == nil {
@@ -175,7 +176,7 @@ func PostAsset(ctx echo.Context) error {
 		return respond.JSON(ctx, http.StatusCreated, asset, 1)
 	}
 
-	params, err := ctx.FormParams()
+	params, err := ctx.FormValues()
 	if err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "")
 	}
@@ -204,12 +205,12 @@ func PostAsset(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusCreated, asset, 1)
 }
 
-func PostAssetUpload(ctx echo.Context) error {
+func PostAssetUpload(ctx *echo.Context) error {
 	appID := ctx.Get("app_id").(uuid.UUID)
 
 	assetID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusBadRequest, "")
 	}
 
@@ -228,32 +229,32 @@ func PostAssetUpload(ctx echo.Context) error {
 		if errors.Is(err, sql.ErrNoRows) {
 			return respond.Error(ctx, http.StatusNotFound, "")
 		}
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "")
 	}
 
 	formFile, err := ctx.FormFile("file")
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusBadRequest, "")
 	}
 
 	file, err := formFile.Open()
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusBadRequest, "")
 	}
 	defer file.Close()
 
 	blobClient, err := azure.GetBlobClient(ctx, asset.AppID, asset.ID)
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "")
 	}
 
 	res, err := blobClient.Upload(ctx.Request().Context(), file, nil)
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "")
 	}
 
@@ -272,7 +273,7 @@ func PostAssetUpload(ctx echo.Context) error {
 		Exec(ctx.Request().Context())
 
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "")
 	}
 
@@ -282,19 +283,19 @@ func PostAssetUpload(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, asset, 1)
 }
 
-func PutAsset(ctx echo.Context) error {
+func PutAsset(ctx *echo.Context) error {
 	appID := ctx.Get("app_id").(uuid.UUID)
 
 	assetID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusBadRequest, "")
 	}
 
 	var req BodyAsset
 	err = ctx.Bind(&req)
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusBadRequest, "")
 	}
 
@@ -319,7 +320,7 @@ func PutAsset(ctx echo.Context) error {
 		Exec(ctx.Request().Context())
 
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "")
 	}
 
@@ -331,7 +332,7 @@ func PutAsset(ctx echo.Context) error {
 		Where("app_id = ?", appID).
 		Where("sa_deleted_at IS NULL").
 		Exec(ctx.Request().Context()); err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "")
 	}
 
@@ -341,12 +342,12 @@ func PutAsset(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, asset, 1)
 }
 
-func DeleteAsset(ctx echo.Context) error {
+func DeleteAsset(ctx *echo.Context) error {
 	appID := ctx.Get("app_id").(uuid.UUID)
 
 	assetID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusBadRequest, "")
 	}
 
@@ -363,7 +364,7 @@ func DeleteAsset(ctx echo.Context) error {
 		Exec(ctx.Request().Context())
 
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "")
 	}
 
@@ -380,7 +381,7 @@ func DeleteAsset(ctx echo.Context) error {
 		Exec(ctx.Request().Context())
 
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "")
 	}
 
@@ -391,7 +392,7 @@ func DeleteAsset(ctx echo.Context) error {
 		Where("app_id = ?", appID).
 		Where("sa_deleted_at IS NULL").
 		Exec(ctx.Request().Context()); err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "")
 	}
 
@@ -401,7 +402,7 @@ func DeleteAsset(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, asset, 1)
 }
 
-func assetObjectAssets(ctx echo.Context, id uuid.UUID, objectType ObjectType) error {
+func assetObjectAssets(ctx *echo.Context, id uuid.UUID, objectType ObjectType) error {
 	appID := ctx.Get("app_id").(uuid.UUID)
 
 	var objectAssets []ObjectAsset
@@ -415,7 +416,7 @@ func assetObjectAssets(ctx echo.Context, id uuid.UUID, objectType ObjectType) er
 		Where("?TableAlias.sa_deleted_at IS NULL").
 		Scan(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Error(err)
+		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "")
 	}
 
@@ -431,7 +432,7 @@ func assetObjectAssets(ctx echo.Context, id uuid.UUID, objectType ObjectType) er
 	return respond.JSON(ctx, http.StatusOK, assets, len(assets))
 }
 
-func assetPostObject(ctx echo.Context, objectType ObjectType, objectID uuid.UUID, input assetInput, formFile *multipart.FileHeader) (*Asset, error) {
+func assetPostObject(ctx *echo.Context, objectType ObjectType, objectID uuid.UUID, input assetInput, formFile *multipart.FileHeader) (*Asset, error) {
 	if (input.Type == "profile" || input.Type == "banner" || input.Type == "logo") && !strings.HasPrefix(input.MimeType, "image/") {
 		return nil, errorsx.ErrBadRequest
 	}
@@ -440,7 +441,7 @@ func assetPostObject(ctx echo.Context, objectType ObjectType, objectID uuid.UUID
 
 	tx, err := sdb.Instance().BeginTx(ctx.Request().Context(), nil)
 	if err != nil {
-		ctx.Logger().Errorf("assetPostObject tx: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("assetPostObject tx: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 
@@ -459,7 +460,7 @@ func assetPostObject(ctx echo.Context, objectType ObjectType, objectID uuid.UUID
 
 	if _, err := tx.NewInsert().Model(&asset).Returning("*").Exec(ctx.Request().Context()); err != nil {
 		_ = tx.Rollback()
-		ctx.Logger().Errorf("assetPostObject insert asset: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("assetPostObject insert asset: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 
@@ -467,7 +468,7 @@ func assetPostObject(ctx echo.Context, objectType ObjectType, objectID uuid.UUID
 		file, openErr := formFile.Open()
 		if openErr != nil {
 			_ = tx.Rollback()
-			ctx.Logger().Errorf("assetPostObject file open: %v", openErr)
+			ctx.Logger().Error(fmt.Sprintf("assetPostObject file open: %v", openErr))
 			return nil, errorsx.ErrBadRequest
 		}
 		defer file.Close()
@@ -475,13 +476,13 @@ func assetPostObject(ctx echo.Context, objectType ObjectType, objectID uuid.UUID
 		blobClient, blobErr := azure.GetBlobClient(ctx, asset.AppID, asset.ID)
 		if blobErr != nil {
 			_ = tx.Rollback()
-			ctx.Logger().Errorf("assetPostObject blob client: %v", blobErr)
+			ctx.Logger().Error(fmt.Sprintf("assetPostObject blob client: %v", blobErr))
 			return nil, errorsx.ErrDbUnexpected
 		}
 
 		if _, uploadErr := blobClient.Upload(ctx.Request().Context(), file, nil); uploadErr != nil {
 			_ = tx.Rollback()
-			ctx.Logger().Errorf("assetPostObject upload: %v", uploadErr)
+			ctx.Logger().Error(fmt.Sprintf("assetPostObject upload: %v", uploadErr))
 			return nil, errorsx.ErrDbUnexpected
 		}
 
@@ -489,7 +490,7 @@ func assetPostObject(ctx echo.Context, objectType ObjectType, objectID uuid.UUID
 		if _, err := tx.NewUpdate().Model(&asset).
 			Where("sa_deleted_at IS NULL").Where("id = ?", asset.ID).Column("status").Returning("*").Exec(ctx.Request().Context()); err != nil {
 			_ = tx.Rollback()
-			ctx.Logger().Errorf("assetPostObject update status: %v", err)
+			ctx.Logger().Error(fmt.Sprintf("assetPostObject update status: %v", err))
 			return nil, errorsx.ErrDbUnexpected
 		}
 	}
@@ -505,7 +506,7 @@ func assetPostObject(ctx echo.Context, objectType ObjectType, objectID uuid.UUID
 
 	if _, err := tx.NewInsert().Model(&objectAsset).Returning("*").Exec(ctx.Request().Context()); err != nil {
 		_ = tx.Rollback()
-		ctx.Logger().Errorf("assetPostObject object_asset insert: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("assetPostObject object_asset insert: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 
@@ -527,13 +528,13 @@ func assetPostObject(ctx echo.Context, objectType ObjectType, objectID uuid.UUID
 		}
 		if _, err := tx.NewInsert().Model(&link).Value("app_id", "?", appID).Exec(ctx.Request().Context()); err != nil {
 			_ = tx.Rollback()
-			ctx.Logger().Errorf("assetPostObject object_asset link insert: %v", err)
+			ctx.Logger().Error(fmt.Sprintf("assetPostObject object_asset link insert: %v", err))
 			return nil, errorsx.ErrDbUnexpected
 		}
 	}
 
 	if err := tx.Commit(); err != nil {
-		ctx.Logger().Errorf("assetPostObject commit: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("assetPostObject commit: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 
@@ -543,8 +544,8 @@ func assetPostObject(ctx echo.Context, objectType ObjectType, objectID uuid.UUID
 	return &asset, nil
 }
 
-func assetResolveInputFromForm(ctx echo.Context, formFile *multipart.FileHeader) (*assetInput, error) {
-	params, err := ctx.FormParams()
+func assetResolveInputFromForm(ctx *echo.Context, formFile *multipart.FileHeader) (*assetInput, error) {
+	params, err := ctx.FormValues()
 	if err != nil {
 		return nil, errorsx.ErrBadRequest
 	}

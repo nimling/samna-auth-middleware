@@ -10,7 +10,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/encryption"
 	pecho "github.com/nimling/samna-auth-middleware/v2/prophet/echo"
 	sdb "github.com/nimling/samna-auth-middleware/v2/prophet/sdb"
@@ -20,7 +20,7 @@ import (
 )
 
 func AppMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(ctx echo.Context) error {
+	return func(ctx *echo.Context) error {
 		ctx.Set("dry_run", ctx.Request().Header.Get("X-Is-Dry-Run") == "true")
 
 		appSlug := ctx.Request().Header.Get("SAuth-App-Slug")
@@ -31,7 +31,7 @@ func AppMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 			if err == nil {
 				appSlug = basicSlug
 				appSecret = basicSecret
-				ctx.Logger().Infof("App credentials from Basic Auth for slug=%s", appSlug)
+				ctx.Logger().Info(fmt.Sprintf("App credentials from Basic Auth for slug=%s", appSlug))
 			}
 		}
 
@@ -43,12 +43,12 @@ func AppMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 				appSecret = cookie.Value
 			}
 			if appSlug != "" && appSecret != "" {
-				ctx.Logger().Infof("App credentials from cookies for slug=%s", appSlug)
+				ctx.Logger().Info(fmt.Sprintf("App credentials from cookies for slug=%s", appSlug))
 			}
 		}
 
 		if appSlug == "" || appSecret == "" {
-			ctx.Logger().Infof("App credentials missing in request")
+			ctx.Logger().Info(fmt.Sprintf("App credentials missing in request"))
 			return ctx.NoContent(http.StatusUnauthorized)
 		}
 
@@ -69,18 +69,18 @@ func AppMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 				Scan(rctx)
 		})
 		if err != nil {
-			ctx.Logger().Infof("App not found for slug=%s: %v", appSlug, err)
+			ctx.Logger().Info(fmt.Sprintf("App not found for slug=%s: %v", appSlug, err))
 			return ctx.NoContent(http.StatusUnauthorized)
 		}
 
 		if app.Status != pecho.APP_STATUS_ACTIVE {
-			ctx.Logger().Infof("App not active for slug=%s status=%s", appSlug, app.Status)
+			ctx.Logger().Info(fmt.Sprintf("App not active for slug=%s status=%s", appSlug, app.Status))
 			return ctx.NoContent(http.StatusNotFound)
 		}
 
 		masterKey, err := getAppKey(app)
 		if err != nil {
-			ctx.Logger().Infof("Failed to import master key for slug=%s: %v", appSlug, err)
+			ctx.Logger().Info(fmt.Sprintf("Failed to import master key for slug=%s: %v", appSlug, err))
 			return ctx.NoContent(http.StatusUnauthorized)
 		}
 
@@ -94,17 +94,17 @@ func AppMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 				Limit(1).
 				Scan(rctx)
 		}); err != nil {
-			ctx.Logger().Infof("Owner org not found for slug=%s: %v", appSlug, err)
+			ctx.Logger().Info(fmt.Sprintf("Owner org not found for slug=%s: %v", appSlug, err))
 			return ctx.NoContent(http.StatusUnauthorized)
 		}
 		orgSeedHex, err := encryption.UnwrapAtRest(ownerOrg.PrivateSeed)
 		if err != nil {
-			ctx.Logger().Infof("Owner org seed not readable for slug=%s: %v", appSlug, err)
+			ctx.Logger().Info(fmt.Sprintf("Owner org seed not readable for slug=%s: %v", appSlug, err))
 			return ctx.NoContent(http.StatusUnauthorized)
 		}
 		orgSeed, err := hex.DecodeString(orgSeedHex)
 		if err != nil {
-			ctx.Logger().Infof("Invalid owner org seed for slug=%s: %v", appSlug, err)
+			ctx.Logger().Info(fmt.Sprintf("Invalid owner org seed for slug=%s: %v", appSlug, err))
 			return ctx.NoContent(http.StatusUnauthorized)
 		}
 
@@ -113,7 +113,7 @@ func AppMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 			storedSecret = *app.AppSecret
 		}
 		if !encryption.ValidateAppSecret(orgSeed, appSecret, storedSecret) {
-			ctx.Logger().Infof("Invalid app secret for slug=%s", appSlug)
+			ctx.Logger().Info(fmt.Sprintf("Invalid app secret for slug=%s", appSlug))
 			return ctx.NoContent(http.StatusUnauthorized)
 		}
 
@@ -125,7 +125,7 @@ func AppMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 
 		appRedirectURI, err := url.Parse(app.GetPrimaryOrigin())
 		if err != nil {
-			ctx.Logger().Infof("Failed to parse app redirect uri: %s", err)
+			ctx.Logger().Info(fmt.Sprintf("Failed to parse app redirect uri: %s", err))
 			return ctx.NoContent(http.StatusInternalServerError)
 		}
 

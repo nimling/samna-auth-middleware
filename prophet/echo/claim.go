@@ -5,10 +5,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/errorsx"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/respond"
 	sdb "github.com/nimling/samna-auth-middleware/v2/prophet/sdb"
@@ -18,7 +19,7 @@ import (
 	"github.com/uptrace/bun"
 )
 
-func GetClaims(ctx echo.Context) error {
+func GetClaims(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	if _, err := utils.ValidateQueryParams(ctx, true, []string{}); err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
@@ -30,13 +31,13 @@ func GetClaims(ctx echo.Context) error {
 		Where("claimius.app_has_object(?, ?, sa_owner_id)", appID, OBJECT_TYPE_ORGANIZATION).
 		Where("sa_deleted_at IS NULL").
 		Scan(ctx.Request().Context()); err != nil {
-		ctx.Logger().Errorf("GetClaims: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetClaims: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	return respond.JSON(ctx, http.StatusOK, claims, len(claims))
 }
 
-func GetClaimGraph(ctx echo.Context) error {
+func GetClaimGraph(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	nodes := make([]*GraphNode, 0)
 	if err := sdb.Instance().NewRaw(`
@@ -48,13 +49,13 @@ func GetClaimGraph(ctx echo.Context) error {
 		FROM claimius.claim
 		WHERE claimius.app_has_object(?, 'claimius.organization', sa_owner_id) AND sa_deleted_at IS NULL`, appID).
 		Scan(ctx.Request().Context(), &nodes); err != nil {
-		ctx.Logger().Errorf("GetClaimGraph: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetClaimGraph: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	return respond.JSON(ctx, http.StatusOK, nodes, len(nodes))
 }
 
-func GetClaim(ctx echo.Context) error {
+func GetClaim(ctx *echo.Context) error {
 	claimID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
@@ -66,7 +67,7 @@ func GetClaim(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, claim, 1)
 }
 
-func PostClaim(ctx echo.Context) error {
+func PostClaim(ctx *echo.Context) error {
 	defer shared.DeletePublicClaimCache()
 	claim := &Claim{}
 	if err := claim.Bind(ctx); err != nil {
@@ -88,17 +89,17 @@ func PostClaim(ctx echo.Context) error {
 		p_sa_root_id => ?, p_sa_created_by => ?, p_inherits => ?, p_type => ?::claimius.claim_type, p_level => ?
 	) -> 'claim' ->> 'id')::uuid`, claim.Name, claim.Description, int(claim.Access), claim.OwnerID,
 		claim.RootID, claim.CreatedBy, claim.Inherits, string(claim.Type), claim.Level).Scan(rctx, &id); err != nil {
-		ctx.Logger().Errorf("PostClaim: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PostClaim: %v", err))
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "claim insert failed")
 	}
 	if err := sdb.Instance().NewSelect().Model(claim).Where("id = ?", id).Scan(rctx); err != nil {
-		ctx.Logger().Errorf("PostClaim: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PostClaim: %v", err))
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "claim insert failed")
 	}
 	return respond.JSON(ctx, http.StatusCreated, claim, 1)
 }
 
-func PutClaim(ctx echo.Context) error {
+func PutClaim(ctx *echo.Context) error {
 	defer shared.DeletePublicClaimCache()
 	claimID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -118,13 +119,13 @@ func PutClaim(ctx echo.Context) error {
 	}
 	tx, err := sdb.Instance().BeginTx(ctx.Request().Context(), nil)
 	if err != nil {
-		ctx.Logger().Errorf("PutClaim: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PutClaim: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	defer tx.Rollback()
 	if patch.HasKey("level") && patch.CreatedBy != nil {
 		if _, err := tx.ExecContext(ctx.Request().Context(), "SELECT set_config('claimius.actor', ?, true)", patch.CreatedBy.String()); err != nil {
-			ctx.Logger().Errorf("PutClaim: %v", err)
+			ctx.Logger().Error(fmt.Sprintf("PutClaim: %v", err))
 			return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 		}
 	}
@@ -156,7 +157,7 @@ func PutClaim(ctx echo.Context) error {
 	}
 	res, err := query.Exec(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Errorf("PutClaim: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PutClaim: %v", err))
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "claim update failed")
 	}
 	affected, err := res.RowsAffected()
@@ -167,13 +168,13 @@ func PutClaim(ctx echo.Context) error {
 		return respond.Error(ctx, http.StatusNotFound, "claim not found")
 	}
 	if err := tx.Commit(); err != nil {
-		ctx.Logger().Errorf("PutClaim: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PutClaim: %v", err))
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "claim update failed")
 	}
 	return respond.JSON(ctx, http.StatusOK, patch, 1)
 }
 
-func DeleteClaim(ctx echo.Context) error {
+func DeleteClaim(ctx *echo.Context) error {
 	defer shared.DeletePublicClaimCache()
 	claimID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -193,7 +194,7 @@ func DeleteClaim(ctx echo.Context) error {
 		Returning("*").
 		Exec(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Errorf("DeleteClaim: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("DeleteClaim: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	affected, err := res.RowsAffected()
@@ -206,7 +207,7 @@ func DeleteClaim(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, claim, 1)
 }
 
-func PostClaimObject(ctx echo.Context) error {
+func PostClaimObject(ctx *echo.Context) error {
 	defer shared.DeletePublicClaimCache()
 	claimID, err := uuid.Parse(ctx.Param("claim_id"))
 	if err != nil {
@@ -236,13 +237,13 @@ func PostClaimObject(ctx echo.Context) error {
 			Exec(c)
 		return err
 	}); err != nil {
-		ctx.Logger().Errorf("PostClaimObject: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PostClaimObject: %v", err))
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "claim_object insert failed")
 	}
 	return respond.JSON(ctx, http.StatusCreated, claimObject, 1)
 }
 
-func PatchClaimObject(ctx echo.Context) error {
+func PatchClaimObject(ctx *echo.Context) error {
 	defer shared.DeletePublicClaimCache()
 	claimID, err := uuid.Parse(ctx.Param("claim_id"))
 	if err != nil {
@@ -265,7 +266,7 @@ func PatchClaimObject(ctx echo.Context) error {
 		if errors.Is(err, sql.ErrNoRows) {
 			return respond.Error(ctx, http.StatusNotFound, "Not found")
 		}
-		ctx.Logger().Errorf("PatchClaimObject lookup: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PatchClaimObject lookup: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	patch := &ClaimObject{}
@@ -288,7 +289,7 @@ func PatchClaimObject(ctx echo.Context) error {
 		"SELECT claimius.update_claim_object(?, ?, ?, ?, ?::jsonb)",
 		claimObjectID, patch.Reason, inherits, patch.Access, scopeBytes,
 	).Exec(ctx.Request().Context()); err != nil {
-		ctx.Logger().Errorf("PatchClaimObject: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PatchClaimObject: %v", err))
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "claim_object update failed")
 	}
 	var updated ClaimObject
@@ -296,13 +297,13 @@ func PatchClaimObject(ctx echo.Context) error {
 		Model(&updated).
 		Where("id = ?", claimObjectID).
 		Scan(ctx.Request().Context()); err != nil {
-		ctx.Logger().Errorf("PatchClaimObject reselect: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PatchClaimObject reselect: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "claim_object reselect failed")
 	}
 	return respond.JSON(ctx, http.StatusOK, updated, 1)
 }
 
-func DeleteClaimObject(ctx echo.Context) error {
+func DeleteClaimObject(ctx *echo.Context) error {
 	defer shared.DeletePublicClaimCache()
 	claimID, err := uuid.Parse(ctx.Param("claim_id"))
 	if err != nil {
@@ -322,7 +323,7 @@ func DeleteClaimObject(ctx echo.Context) error {
 		Returning("*").
 		Exec(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Errorf("DeleteClaimObject: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("DeleteClaimObject: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	affected, err := res.RowsAffected()
@@ -335,7 +336,7 @@ func DeleteClaimObject(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, claimObject, 1)
 }
 
-func PostClaimUser(ctx echo.Context) error {
+func PostClaimUser(ctx *echo.Context) error {
 	defer shared.DeletePublicClaimCache()
 	claimID, err := uuid.Parse(ctx.Param("claim_id"))
 	if err != nil {
@@ -364,14 +365,14 @@ func PostClaimUser(ctx echo.Context) error {
 		Set("sa_updated_at = now()").
 		Returning("*").
 		Exec(ctx.Request().Context()); err != nil {
-		ctx.Logger().Errorf("PostClaimUser: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PostClaimUser: %v", err))
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "user_claim insert failed")
 	}
 	userClaim.Options = shared.ShowClaimOptions(userClaim.Options, value)
 	return respond.JSON(ctx, http.StatusCreated, userClaim, 1)
 }
 
-func PatchClaimUser(ctx echo.Context) error {
+func PatchClaimUser(ctx *echo.Context) error {
 	defer shared.DeletePublicClaimCache()
 	claimID, err := uuid.Parse(ctx.Param("claim_id"))
 	if err != nil {
@@ -394,7 +395,7 @@ func PatchClaimUser(ctx echo.Context) error {
 		if errors.Is(err, sql.ErrNoRows) {
 			return respond.Error(ctx, http.StatusNotFound, "Not found")
 		}
-		ctx.Logger().Errorf("PatchClaimUser lookup: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PatchClaimUser lookup: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	patch := &UserClaim{}
@@ -423,7 +424,7 @@ func PatchClaimUser(ctx echo.Context) error {
 		"SELECT claimius.update_user_claim(?, ?, ?, ?, ?::jsonb) AS update_user_claim",
 		userClaimID, patch.Reason, patch.StartsAt, patch.EndsAt, options,
 	).Scan(ctx.Request().Context(), &result); err != nil {
-		ctx.Logger().Errorf("PatchClaimUser update: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PatchClaimUser update: %v", err))
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "user_claim update failed")
 	}
 	wrapper := struct {
@@ -431,18 +432,18 @@ func PatchClaimUser(ctx echo.Context) error {
 	}{}
 	var updated UserClaim
 	if err := json.Unmarshal(result.UserClaim, &wrapper); err != nil {
-		ctx.Logger().Errorf("PatchClaimUser unmarshal: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PatchClaimUser unmarshal: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "user_claim decode failed")
 	}
 	if err := sauth.Unmarshal(wrapper.UserClaim, &updated); err != nil {
-		ctx.Logger().Errorf("PatchClaimUser unmarshal: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("PatchClaimUser unmarshal: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "user_claim decode failed")
 	}
 	updated.Options = shared.ShowClaimOptions(updated.Options, value)
 	return respond.JSON(ctx, http.StatusOK, updated, 1)
 }
 
-func DeleteClaimUser(ctx echo.Context) error {
+func DeleteClaimUser(ctx *echo.Context) error {
 	defer shared.DeletePublicClaimCache()
 	claimID, err := uuid.Parse(ctx.Param("claim_id"))
 	if err != nil {
@@ -462,7 +463,7 @@ func DeleteClaimUser(ctx echo.Context) error {
 		Returning("*").
 		Exec(ctx.Request().Context())
 	if err != nil {
-		ctx.Logger().Errorf("DeleteClaimUser: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("DeleteClaimUser: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	affected, err := res.RowsAffected()
@@ -475,7 +476,7 @@ func DeleteClaimUser(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, userClaim, 1)
 }
 
-func GetClaimAudit(ctx echo.Context) error {
+func GetClaimAudit(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	objectID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -498,13 +499,13 @@ func GetClaimAudit(ctx echo.Context) error {
 		query = query.Where("operation = ?", operation)
 	}
 	if err := query.Scan(ctx.Request().Context()); err != nil {
-		ctx.Logger().Errorf("GetClaimAudit: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("GetClaimAudit: %v", err))
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 	}
 	return respond.JSON(ctx, http.StatusOK, audits, len(audits))
 }
 
-func getClaim(ctx echo.Context, claimID uuid.UUID) (*Claim, error) {
+func getClaim(ctx *echo.Context, claimID uuid.UUID) (*Claim, error) {
 	var claim Claim
 	err := sdb.Instance().
 		NewSelect().
@@ -519,7 +520,7 @@ func getClaim(ctx echo.Context, claimID uuid.UUID) (*Claim, error) {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, errorsx.ErrNotFound
 		}
-		ctx.Logger().Errorf("getClaim: %v", err)
+		ctx.Logger().Error(fmt.Sprintf("getClaim: %v", err))
 		return nil, errorsx.ErrDbUnexpected
 	}
 
@@ -549,7 +550,7 @@ func getClaim(ctx echo.Context, claimID uuid.UUID) (*Claim, error) {
 			Where("sa_deleted_at IS NULL").
 			Where("id IN (?)", bun.In(locationIDs)).
 			Scan(ctx.Request().Context()); err != nil {
-			ctx.Logger().Errorf("getClaim locations: %v", err)
+			ctx.Logger().Error(fmt.Sprintf("getClaim locations: %v", err))
 			return nil, errorsx.ErrDbUnexpected
 		}
 		for i := range locations {
@@ -566,7 +567,7 @@ func getClaim(ctx echo.Context, claimID uuid.UUID) (*Claim, error) {
 			Where("sa_deleted_at IS NULL").
 			Where("id IN (?)", bun.In(orgIDs)).
 			Scan(ctx.Request().Context()); err != nil {
-			ctx.Logger().Errorf("getClaim organizations: %v", err)
+			ctx.Logger().Error(fmt.Sprintf("getClaim organizations: %v", err))
 			return nil, errorsx.ErrDbUnexpected
 		}
 		for i := range orgs {
@@ -607,7 +608,7 @@ func getClaim(ctx echo.Context, claimID uuid.UUID) (*Claim, error) {
 			Where("sa_deleted_at IS NULL").
 			Scan(ctx.Request().Context())
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
-			ctx.Logger().Errorf("getClaim users: %v", err)
+			ctx.Logger().Error(fmt.Sprintf("getClaim users: %v", err))
 			return nil, errorsx.ErrDbUnexpected
 		}
 		userByID := make(map[uuid.UUID]*SamnaUser, len(users))

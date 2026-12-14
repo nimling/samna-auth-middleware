@@ -2,16 +2,17 @@ package echo
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/respond"
 	sdb "github.com/nimling/samna-auth-middleware/v2/prophet/sdb"
 	"github.com/nimling/samna-auth-middleware/v2/shared"
 )
 
-func respondCodeError(ctx echo.Context, err error) error {
+func respondCodeError(ctx *echo.Context, err error) error {
 	switch {
 	case errors.Is(err, shared.ErrCodeInvalid), errors.Is(err, shared.ErrNotFound):
 		return respond.Error(ctx, http.StatusNotFound, "Not found")
@@ -20,11 +21,11 @@ func respondCodeError(ctx echo.Context, err error) error {
 	case errors.Is(err, shared.ErrBadCode):
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
 	}
-	ctx.Logger().Errorf("code: %v", err)
+	ctx.Logger().Error(fmt.Sprintf("code: %v", err))
 	return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
 }
 
-func GetCodes(ctx echo.Context) error {
+func GetCodes(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	claimID, err := uuid.Parse(ctx.QueryParam("claim_id"))
 	if err != nil {
@@ -37,7 +38,7 @@ func GetCodes(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, codes, len(codes))
 }
 
-func PostCode(ctx echo.Context) error {
+func PostCode(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	var body shared.BodySamCode
 	if err := ctx.Bind(&body); err != nil {
@@ -53,7 +54,7 @@ func PostCode(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusCreated, raw, 1)
 }
 
-func DeleteCode(ctx echo.Context) error {
+func DeleteCode(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	codeID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
@@ -70,7 +71,7 @@ func DeleteCode(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, raw, 1)
 }
 
-func PutCodeUsed(ctx echo.Context) error {
+func PutCodeUsed(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	var body shared.BodySamCodeHash
 	if err := ctx.Bind(&body); err != nil || body.Hash == "" {
@@ -83,7 +84,7 @@ func PutCodeUsed(ctx echo.Context) error {
 	return respond.JSON(ctx, http.StatusOK, raw, 1)
 }
 
-func PostCodeRedeem(ctx echo.Context) error {
+func PostCodeRedeem(ctx *echo.Context) error {
 	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	var body shared.BodySamCodeHash
 	if err := ctx.Bind(&body); err != nil || body.Hash == "" || body.UserID == uuid.Nil {
