@@ -1,19 +1,21 @@
 use std::collections::HashMap;
 use std::net::IpAddr;
-use std::sync::LazyLock;
+use std::sync::{LazyLock, Mutex};
 
 use axum::extract::Request;
 use axum::response::{IntoResponse, Response};
+use chrono::{DateTime, Utc};
+use http::HeaderMap;
 use http::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE, REFERRER_POLICY};
 use http::{HeaderValue, StatusCode};
 use regex::Regex;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use url::Url;
 use uuid::Uuid;
 
 use super::auth::html_escape;
 use super::respond::{get_request_id, redirect, respond_error, set_no_store};
-use crate::client::{self, auth::AuthError};
+use crate::client::{self, Ctx, auth::AuthError};
 use crate::utils::{DebugMode, cfg, get_debug_mode};
 
 pub const CLI_TOKEN_PATH: &str = "/api/auth/cli/token";
@@ -25,6 +27,8 @@ const CLI_DEBUG_REFUSAL: &str = "this server runs in debug mode and authenticate
 pub const CLI_TARGET_REFUSAL: &str = "cli_challenge must be an S256 challenge, cli_redirect a loopback address with a port and cli_state set with it";
 const CLI_LOOPBACK_SCHEME: &str = "http";
 const CLI_LOOPBACK_HOSTNAME: &str = "localhost";
+const CLI_PAGE_ASSET_TYPE: &str = "cli_page";
+const CLI_PAGE_MAX_BYTES: usize = 1 << 20;
 
 static CLI_CHALLENGE_PATTERN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[A-Za-z0-9_-]{43}$").expect("cli challenge pattern"));
@@ -32,6 +36,26 @@ static CLI_STATE_PATTERN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[A-Za-z0-9_-]{16,128}$").expect("cli state pattern"));
 
 const CLI_CODE_SOURCE: &str = include_str!("../../../../disciple/echo/cli/code.html");
+
+#[derive(Clone)]
+struct CliPage {
+    asset_id: Uuid,
+    updated_at: DateTime<Utc>,
+    source: String,
+}
+
+#[derive(Deserialize)]
+struct CliPageAsset {
+    id: Uuid,
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    updated_at: DateTime<Utc>,
+}
+
+fn cli_page_cache() -> &'static Mutex<Option<CliPage>> {
+    static CACHE: LazyLock<Mutex<Option<CliPage>>> = LazyLock::new(|| Mutex::new(None));
+    &CACHE
+}
 
 #[derive(Clone, Debug, Default, Serialize)]
 pub struct ResponseCliToken {
@@ -194,7 +218,7 @@ pub fn get_cli_loopback(redirect: &str) -> Option<Url> {
     Some(target)
 }
 
-pub fn respond_cli_code(request_id: Uuid, target: &str, code: &str) -> Response {
+pub async fn respond_cli_code(request_id: Uuid, target: &str, code: &str) -> Response {
     if target != CLI_TARGET_PASTE {
         let Some(mut loopback) = get_cli_loopback(target) else {
             return respond_error(request_id, StatusCode::BAD_REQUEST, CLI_TARGET_REFUSAL);
@@ -204,9 +228,7 @@ pub fn respond_cli_code(request_id: Uuid, target: &str, code: &str) -> Response 
         set_no_store(&mut response);
         return response;
     }
-    let body = CLI_CODE_SOURCE
-        .replace("{{.App}}", &html_escape(&cfg().app_slug))
-        .replace("{{.Code}}", &html_escape(code));
+    let body = render_cli_code(get_cli_page_source().await.as_deref(), code);
     let mut response = (StatusCode::OK, body).into_response();
     set_no_store(&mut response);
     let h = response.headers_mut();
@@ -218,6 +240,84 @@ pub fn respond_cli_code(request_id: Uuid, target: &str, code: &str) -> Response 
     h.insert("X-Frame-Options", HeaderValue::from_static("DENY"));
     h.insert(REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     response
+}
+
+fn render_cli_code(stored: Option<&str>, code: &str) -> String {
+    let render = |source: &str| {
+        source
+            .replace("{{.App}}", &html_escape(&cfg().app_slug))
+            .replace("{{.Code}}", &html_escape(code))
+    };
+    if let Some(source) = stored {
+        let page = render(source);
+        if !page.contains("{{") {
+            return page;
+        }
+        tracing::warn!(
+            "cli page execute: the stored page holds an expression other than App and Code"
+        );
+    }
+    render(CLI_CODE_SOURCE)
+}
+
+async fn get_cli_page_source() -> Option<String> {
+    if get_debug_mode() != DebugMode::None {
+        return None;
+    }
+    let ctx = Ctx::new();
+    let assets: Vec<CliPageAsset> = match client::get(&ctx, "asset").await {
+        Ok(assets) => assets,
+        Err(e) => {
+            tracing::warn!("cli page list: {e}");
+            return None;
+        }
+    };
+    let stored = assets
+        .into_iter()
+        .filter(|a| a.kind.as_deref() == Some(CLI_PAGE_ASSET_TYPE))
+        .max_by_key(|a| a.updated_at);
+    let Some(stored) = stored else {
+        *cli_page_cache().lock().expect("cli page") = None;
+        return None;
+    };
+    let cached = cli_page_cache().lock().expect("cli page").clone();
+    if let Some(page) =
+        cached.filter(|p| p.asset_id == stored.id && p.updated_at == stored.updated_at)
+    {
+        return Some(page.source);
+    }
+    let path = format!("asset/{}/data", stored.id);
+    let resp = match client::get_stream(&ctx, &path, &HeaderMap::new()).await {
+        Ok(resp) => resp,
+        Err(e) => {
+            tracing::warn!("cli page data {}: {e}", stored.id);
+            return None;
+        }
+    };
+    let bytes = match resp.bytes().await {
+        Ok(bytes) if bytes.len() <= CLI_PAGE_MAX_BYTES => bytes,
+        Ok(_) => {
+            tracing::warn!(
+                "cli page read {}: larger than {CLI_PAGE_MAX_BYTES} bytes",
+                stored.id
+            );
+            return None;
+        }
+        Err(e) => {
+            tracing::warn!("cli page read {}: {e}", stored.id);
+            return None;
+        }
+    };
+    let Ok(source) = String::from_utf8(bytes.to_vec()) else {
+        tracing::warn!("cli page parse {}: not utf-8", stored.id);
+        return None;
+    };
+    *cli_page_cache().lock().expect("cli page") = Some(CliPage {
+        asset_id: stored.id,
+        updated_at: stored.updated_at,
+        source: source.clone(),
+    });
+    Some(source)
 }
 
 pub fn respond_oauth_error(status: StatusCode, code: &str, description: &str) -> Response {

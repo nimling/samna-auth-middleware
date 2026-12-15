@@ -1,15 +1,20 @@
 package echo
 
 import (
+	"bytes"
 	_ "embed"
 	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"net"
 	"net/http"
 	"net/url"
 	"regexp"
+	"sync/atomic"
+	"time"
 
+	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
 	"github.com/nimling/samna-auth-middleware/v2/client"
 	"github.com/nimling/samna-auth-middleware/v2/utils"
@@ -27,6 +32,8 @@ const (
 	cliLoopbackIPv4     = "127.0.0.1"
 	cliLoopbackIPv6     = "::1"
 	cliLoopbackHostname = "localhost"
+	cliPageAssetType    = "cli_page"
+	cliPageMaxBytes     = 1 << 20
 )
 
 var cliChallengePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
@@ -55,6 +62,20 @@ type TemplateCliCode struct {
 	App  string
 	Code string
 }
+
+type cliPageAsset struct {
+	ID        uuid.UUID `json:"id"`
+	Type      *string   `json:"type"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+type cliPage struct {
+	assetID   uuid.UUID
+	updatedAt time.Time
+	template  *template.Template
+}
+
+var cliPageCache atomic.Pointer[cliPage]
 
 func PostCliToken(ctx *echo.Context) error {
 	if utils.GetDebugMode() != utils.DebugModeNone {
@@ -169,13 +190,20 @@ func respondCliCode(ctx *echo.Context, target string, code string) error {
 		return Redirect(ctx, http.StatusFound, loopback.String())
 	}
 
+	page, err := getCliCodeHTML(ctx, TemplateCliCode{App: utils.Cfg().AppSlug, Code: code})
+	if err != nil {
+		ctx.Logger().Error(fmt.Sprintf("respondCliCode: %v", err))
+		return respondError(ctx, http.StatusInternalServerError, "Internal Server Error")
+	}
+
 	header := ctx.Response().Header()
 	header.Set(echo.HeaderContentType, echo.MIMETextHTMLCharsetUTF8)
 	header.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
 	header.Set("X-Frame-Options", "DENY")
 	header.Set("Referrer-Policy", "no-referrer")
 	ctx.Response().WriteHeader(http.StatusOK)
-	return cliCodeTemplate.Execute(ctx.Response(), TemplateCliCode{App: utils.Cfg().AppSlug, Code: code})
+	_, err = ctx.Response().Write(page)
+	return err
 }
 
 func respondOAuthError(ctx *echo.Context, status int, code string, description string) error {
@@ -186,4 +214,61 @@ func respondOAuthError(ctx *echo.Context, status int, code string, description s
 func setNoStore(ctx *echo.Context) {
 	ctx.Response().Header().Set("Cache-Control", "no-store")
 	ctx.Response().Header().Set("Pragma", "no-cache")
+}
+
+func getCliPageTemplate(ctx *echo.Context) *template.Template {
+	if utils.GetDebugMode() != utils.DebugModeNone {
+		return nil
+	}
+	reqCtx := ctx.Request().Context()
+	var assets []cliPageAsset
+	if err := client.Get(reqCtx, "asset", &assets); err != nil {
+		ctx.Logger().Warn(fmt.Sprintf("cli page list: %v", err))
+		return nil
+	}
+	var stored *cliPageAsset
+	for i := range assets {
+		if assets[i].Type != nil && *assets[i].Type == cliPageAssetType && (stored == nil || assets[i].UpdatedAt.After(stored.UpdatedAt)) {
+			stored = &assets[i]
+		}
+	}
+	if stored == nil {
+		cliPageCache.Store(nil)
+		return nil
+	}
+	if cached := cliPageCache.Load(); cached != nil && cached.assetID == stored.ID && cached.updatedAt.Equal(stored.UpdatedAt) {
+		return cached.template
+	}
+	resp, err := client.GetStream(reqCtx, "asset/"+stored.ID.String()+"/data", nil)
+	if err != nil {
+		ctx.Logger().Warn(fmt.Sprintf("cli page data %s: %v", stored.ID, err))
+		return nil
+	}
+	defer resp.Body.Close()
+	source, err := io.ReadAll(io.LimitReader(resp.Body, cliPageMaxBytes))
+	if err != nil {
+		ctx.Logger().Warn(fmt.Sprintf("cli page read %s: %v", stored.ID, err))
+		return nil
+	}
+	parsed, err := template.New("code").Parse(string(source))
+	if err != nil {
+		ctx.Logger().Warn(fmt.Sprintf("cli page parse %s: %v", stored.ID, err))
+		return nil
+	}
+	cliPageCache.Store(&cliPage{assetID: stored.ID, updatedAt: stored.UpdatedAt, template: parsed})
+	return parsed
+}
+
+func getCliCodeHTML(ctx *echo.Context, data TemplateCliCode) ([]byte, error) {
+	var page bytes.Buffer
+	if stored := getCliPageTemplate(ctx); stored != nil {
+		err := stored.Execute(&page, data)
+		if err == nil {
+			return page.Bytes(), nil
+		}
+		ctx.Logger().Warn(fmt.Sprintf("cli page execute: %v", err))
+		page.Reset()
+	}
+	err := cliCodeTemplate.Execute(&page, data)
+	return page.Bytes(), err
 }

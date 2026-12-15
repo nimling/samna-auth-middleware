@@ -272,7 +272,10 @@ pub async fn get_callback(req: Request) -> Response {
         clear_cookie(&mut cookies, scope.as_ref(), client::CLI_TARGET_COOKIE);
         clear_cookie(&mut cookies, scope.as_ref(), client::OAUTH_STATE_COOKIE);
         clear_cookie(&mut cookies, scope.as_ref(), client::LOGIN_NEXT_COOKIE);
-        return with_cookies(respond_cli_code(request_id, &cli_target, &code), cookies);
+        return with_cookies(
+            respond_cli_code(request_id, &cli_target, &code).await,
+            cookies,
+        );
     }
     let Some(verifier) =
         cookie_value(&headers, client::PKCE_VERIFIER_COOKIE).filter(|v| !v.is_empty())

@@ -21,6 +21,7 @@ type fakeProphet struct {
 	slugs  []string
 	status int
 	body   string
+	bodies map[string]string
 }
 
 func (p *fakeProphet) serve(t *testing.T) {
@@ -33,8 +34,12 @@ func (p *fakeProphet) serve(t *testing.T) {
 		p.forms = append(p.forms, r.Form)
 		p.slugs = append(p.slugs, r.Header.Get("SAuth-App-Slug")+":"+r.Header.Get("SAuth-App-Secret"))
 		w.Header().Set("Content-Type", "application/json")
+		body, routed := p.bodies[r.URL.Path]
+		if !routed {
+			body = p.body
+		}
 		w.WriteHeader(p.status)
-		w.Write([]byte(p.body))
+		w.Write([]byte(body))
 	}))
 	t.Cleanup(server.Close)
 	t.Setenv("SAUTH_ENDPOINT", server.URL)
@@ -150,6 +155,76 @@ func TestGetCallbackShowsTheCodeToPasteWhenTheCliHasNoLoopback(t *testing.T) {
 	}
 	if rec.Header().Get("Cache-Control") != "no-store" || rec.Header().Get("X-Frame-Options") != "DENY" {
 		t.Errorf("headers = %v", rec.Header())
+	}
+}
+
+func getCliPageProphet(assetID string, updatedAt string, page string) *fakeProphet {
+	return &fakeProphet{status: http.StatusOK, body: `{}`, bodies: map[string]string{
+		"/sam/asset":                      `{"data":[{"id":"00000000-0000-4000-8000-000000000001","type":"logo","updated_at":"` + updatedAt + `"},{"id":"` + assetID + `","type":"cli_page","updated_at":"` + updatedAt + `"}]}`,
+		"/sam/asset/" + assetID + "/data": page,
+	}}
+}
+
+func callCliPaste(t *testing.T) *httptest.ResponseRecorder {
+	t.Helper()
+	cookies := []*http.Cookie{{Name: client.OAuthStateCookie, Value: "st1"}, {Name: client.CliTargetCookie, Value: "paste"}}
+	return callCli(t, http.MethodGet, "/api/auth/callback?code=thecode&state=st1", nil, cookies, saecho.GetCallback)
+}
+
+func TestGetCallbackShowsTheStoredCliPageAndFetchesItOncePerVersion(t *testing.T) {
+	prophet := getCliPageProphet("00000000-0000-4000-8000-0000000000a1", "2026-01-02T03:04:05Z", `<p id="stored">{{.App}} {{.Code}}</p>`)
+	prophet.serve(t)
+
+	for range 2 {
+		rec := callCliPaste(t)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `<p id="stored">testapp thecode</p>`) {
+			t.Fatalf("status = %d body = %q, want the stored page with the app and the code", rec.Code, rec.Body.String())
+		}
+		if rec.Header().Get("Content-Security-Policy") == "" || rec.Header().Get("X-Frame-Options") != "DENY" {
+			t.Errorf("headers = %v, want the page headers kept on a stored page", rec.Header())
+		}
+	}
+	data := 0
+	for _, path := range prophet.paths {
+		if strings.HasSuffix(path, "/data") {
+			data++
+		}
+	}
+	if data != 1 {
+		t.Errorf("data fetches = %d in %v, want 1 while the asset is unchanged", data, prophet.paths)
+	}
+}
+
+func TestGetCallbackShowsTheEmbeddedCliPageWhenNoneIsStored(t *testing.T) {
+	prophet := &fakeProphet{status: http.StatusOK, body: `{}`, bodies: map[string]string{"/sam/asset": `{"data":[{"id":"00000000-0000-4000-8000-000000000001","type":"logo","updated_at":"2026-01-02T03:04:05Z"}]}`}}
+	prophet.serve(t)
+
+	rec := callCliPaste(t)
+
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Paste this code in your terminal") || !strings.Contains(rec.Body.String(), "thecode") {
+		t.Fatalf("status = %d, want the embedded page with the code", rec.Code)
+	}
+}
+
+func TestGetCallbackShowsTheEmbeddedCliPageWhenTheStoredOneIsBad(t *testing.T) {
+	cases := []struct {
+		name    string
+		assetID string
+		page    string
+	}{
+		{"unparsable", "00000000-0000-4000-8000-0000000000b1", `<p>{{.Code</p>`},
+		{"unexecutable", "00000000-0000-4000-8000-0000000000b2", `<p>{{.Missing}}</p>`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			getCliPageProphet(c.assetID, "2026-02-02T03:04:05Z", c.page).serve(t)
+
+			rec := callCliPaste(t)
+
+			if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Paste this code in your terminal") || !strings.Contains(rec.Body.String(), "thecode") {
+				t.Fatalf("status = %d, want the embedded page with the code", rec.Code)
+			}
+		})
 	}
 }
 

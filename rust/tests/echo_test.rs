@@ -28,7 +28,11 @@ struct FakeProphet {
     slugs: Vec<String>,
 }
 
-async fn serve_prophet(status: StatusCode, body: &'static str) -> Arc<Mutex<FakeProphet>> {
+async fn serve_prophet(
+    status: StatusCode,
+    body: &'static str,
+    routes: &'static [(&'static str, &'static str)],
+) -> Arc<Mutex<FakeProphet>> {
     let seen = Arc::new(Mutex::new(FakeProphet::default()));
     let record = seen.clone();
     let app = Router::new().route(
@@ -36,7 +40,8 @@ async fn serve_prophet(status: StatusCode, body: &'static str) -> Arc<Mutex<Fake
         any(move |req: Request| {
             let record = record.clone();
             async move {
-                let path = format!("{} {}", req.method(), req.uri().path());
+                let req_path = req.uri().path().to_string();
+                let path = format!("{} {}", req.method(), req_path);
                 let slug = format!(
                     "{}:{}",
                     req.headers()
@@ -58,6 +63,10 @@ async fn serve_prophet(status: StatusCode, body: &'static str) -> Arc<Mutex<Fake
                 held.paths.push(path);
                 held.forms.push(form);
                 held.slugs.push(slug);
+                let body = routes
+                    .iter()
+                    .find(|(route, _)| *route == req_path)
+                    .map_or(body, |(_, routed)| *routed);
                 let mut response: Response = (status, body).into_response();
                 response.headers_mut().insert(
                     http::header::CONTENT_TYPE,
@@ -163,7 +172,7 @@ fn location(headers: &HeaderMap) -> String {
 #[tokio::test]
 async fn get_login_sends_the_clis_challenge_and_keeps_no_verifier() {
     let _env = env_lock();
-    serve_prophet(StatusCode::OK, "{}").await;
+    serve_prophet(StatusCode::OK, "{}", &[]).await;
     let redirect: String =
         url::form_urlencoded::byte_serialize(b"http://127.0.0.1:53682/callback").collect();
     let (status, headers, _) = call("GET", &format!("/api/auth/login?cli_challenge={CLI_CHALLENGE}&cli_redirect={redirect}&cli_state=abcdefghijklmnop"), None, &[]).await;
@@ -201,7 +210,7 @@ async fn get_login_sends_the_clis_challenge_and_keeps_no_verifier() {
 #[tokio::test]
 async fn get_login_refuses_a_non_loopback_redirect() {
     let _env = env_lock();
-    serve_prophet(StatusCode::OK, "{}").await;
+    serve_prophet(StatusCode::OK, "{}", &[]).await;
     for redirect in [
         "https://evil.example/callback",
         "http://127.0.0.1/callback",
@@ -217,7 +226,7 @@ async fn get_login_refuses_a_non_loopback_redirect() {
 #[tokio::test]
 async fn get_login_without_cli_clears_a_stale_cli_target() {
     let _env = env_lock();
-    serve_prophet(StatusCode::OK, "{}").await;
+    serve_prophet(StatusCode::OK, "{}", &[]).await;
     let (_, headers, _) = call(
         "GET",
         "/api/auth/login",
@@ -240,7 +249,7 @@ async fn get_login_without_cli_clears_a_stale_cli_target() {
 #[tokio::test]
 async fn get_callback_hands_the_code_to_the_loopback_without_exchanging() {
     let _env = env_lock();
-    let prophet = serve_prophet(StatusCode::OK, "{}").await;
+    let prophet = serve_prophet(StatusCode::OK, "{}", &[]).await;
     let cookies = [
         (client::OAUTH_STATE_COOKIE, "st1"),
         (
@@ -273,7 +282,7 @@ async fn get_callback_hands_the_code_to_the_loopback_without_exchanging() {
 #[tokio::test]
 async fn get_callback_shows_the_code_to_paste_when_the_cli_has_no_loopback() {
     let _env = env_lock();
-    serve_prophet(StatusCode::OK, "{}").await;
+    serve_prophet(StatusCode::OK, "{}", &[]).await;
     let (status, headers, body) = call(
         "GET",
         "/api/auth/callback?code=thecode&state=st1",
@@ -298,10 +307,123 @@ async fn get_callback_shows_the_code_to_paste_when_the_cli_has_no_loopback() {
     );
 }
 
+const CLI_PASTE_COOKIES: [(&str, &str); 2] = [
+    (client::OAUTH_STATE_COOKIE, "st1"),
+    (client::CLI_TARGET_COOKIE, "paste"),
+];
+
+#[tokio::test]
+async fn get_callback_shows_the_stored_cli_page_and_fetches_it_once_per_version() {
+    let _env = env_lock();
+    let prophet = serve_prophet(
+        StatusCode::OK,
+        "{}",
+        &[
+            (
+                "/sam/asset",
+                r#"{"data":[{"id":"00000000-0000-4000-8000-000000000001","type":"logo","updated_at":"2026-01-02T03:04:05Z"},{"id":"00000000-0000-4000-8000-0000000000a1","type":"cli_page","updated_at":"2026-01-02T03:04:05Z"}]}"#,
+            ),
+            (
+                "/sam/asset/00000000-0000-4000-8000-0000000000a1/data",
+                r#"<p id="stored">{{.App}} {{.Code}}</p>"#,
+            ),
+        ],
+    )
+    .await;
+    for _ in 0..2 {
+        let (status, headers, body) = call(
+            "GET",
+            "/api/auth/callback?code=thecode&state=st1",
+            None,
+            &CLI_PASTE_COOKIES,
+        )
+        .await;
+        assert!(
+            status == StatusCode::OK && body.contains(r#"<p id="stored">testapp thecode</p>"#),
+            "status {status} body {body}, want the stored page with the app and the code"
+        );
+        assert_eq!(
+            headers.get("X-Frame-Options").and_then(|h| h.to_str().ok()),
+            Some("DENY")
+        );
+    }
+    let fetched = prophet
+        .lock()
+        .expect("prophet")
+        .paths
+        .iter()
+        .filter(|p| p.ends_with("/data"))
+        .count();
+    assert_eq!(
+        fetched, 1,
+        "want one data fetch while the asset is unchanged"
+    );
+}
+
+#[tokio::test]
+async fn get_callback_shows_the_embedded_cli_page_when_none_is_stored() {
+    let _env = env_lock();
+    serve_prophet(
+        StatusCode::OK,
+        "{}",
+        &[(
+            "/sam/asset",
+            r#"{"data":[{"id":"00000000-0000-4000-8000-000000000001","type":"logo","updated_at":"2026-01-02T03:04:05Z"}]}"#,
+        )],
+    )
+    .await;
+    let (status, _, body) = call(
+        "GET",
+        "/api/auth/callback?code=thecode&state=st1",
+        None,
+        &CLI_PASTE_COOKIES,
+    )
+    .await;
+    assert!(
+        status == StatusCode::OK
+            && body.contains("Paste this code in your terminal")
+            && body.contains("thecode"),
+        "status {status}, want the embedded page with the code"
+    );
+}
+
+#[tokio::test]
+async fn get_callback_shows_the_embedded_cli_page_when_the_stored_one_is_bad() {
+    let _env = env_lock();
+    serve_prophet(
+        StatusCode::OK,
+        "{}",
+        &[
+            (
+                "/sam/asset",
+                r#"{"data":[{"id":"00000000-0000-4000-8000-0000000000b1","type":"cli_page","updated_at":"2026-02-02T03:04:05Z"}]}"#,
+            ),
+            (
+                "/sam/asset/00000000-0000-4000-8000-0000000000b1/data",
+                "<p>{{.Missing}}</p>",
+            ),
+        ],
+    )
+    .await;
+    let (status, _, body) = call(
+        "GET",
+        "/api/auth/callback?code=thecode&state=st1",
+        None,
+        &CLI_PASTE_COOKIES,
+    )
+    .await;
+    assert!(
+        status == StatusCode::OK
+            && body.contains("Paste this code in your terminal")
+            && body.contains("thecode"),
+        "status {status}, want the embedded page with the code"
+    );
+}
+
 #[tokio::test]
 async fn get_callback_refuses_a_cli_login_with_a_foreign_state() {
     let _env = env_lock();
-    serve_prophet(StatusCode::OK, "{}").await;
+    serve_prophet(StatusCode::OK, "{}", &[]).await;
     let (status, headers, body) = call(
         "GET",
         "/api/auth/callback?code=thecode&state=other",
@@ -326,7 +448,7 @@ async fn get_callback_refuses_a_cli_login_with_a_foreign_state() {
 #[tokio::test]
 async fn post_cli_token_exchanges_the_code_with_the_clis_verifier() {
     let _env = env_lock();
-    let prophet = serve_prophet(StatusCode::OK, r#"{"access_token":"acc","refresh_token":"ref","expires_in":900,"refresh_expires_in":2592000,"token_type":"Bearer"}"#).await;
+    let prophet = serve_prophet(StatusCode::OK, r#"{"access_token":"acc","refresh_token":"ref","expires_in":900,"refresh_expires_in":2592000,"token_type":"Bearer"}"#, &[]).await;
     let (status, headers, body) = call(
         "POST",
         "/api/auth/cli/token",
@@ -368,7 +490,7 @@ async fn post_cli_token_exchanges_the_code_with_the_clis_verifier() {
 #[tokio::test]
 async fn post_cli_token_relays_the_prophets_refusal() {
     let _env = env_lock();
-    serve_prophet(StatusCode::BAD_REQUEST, r#"{"error":"invalid_grant","error_description":"code_verifier does not match code_challenge"}"#).await;
+    serve_prophet(StatusCode::BAD_REQUEST, r#"{"error":"invalid_grant","error_description":"code_verifier does not match code_challenge"}"#, &[]).await;
     let (status, _, body) = call(
         "POST",
         "/api/auth/cli/token",
@@ -389,7 +511,7 @@ async fn post_cli_token_relays_the_prophets_refusal() {
 #[tokio::test]
 async fn post_cli_token_refuses_an_unknown_grant() {
     let _env = env_lock();
-    let prophet = serve_prophet(StatusCode::OK, "{}").await;
+    let prophet = serve_prophet(StatusCode::OK, "{}", &[]).await;
     let (status, _, body) = call(
         "POST",
         "/api/auth/cli/token",
@@ -407,7 +529,7 @@ async fn post_cli_token_refuses_an_unknown_grant() {
 #[tokio::test]
 async fn post_cli_revoke_revokes_the_clis_refresh_family() {
     let _env = env_lock();
-    let prophet = serve_prophet(StatusCode::OK, "").await;
+    let prophet = serve_prophet(StatusCode::OK, "", &[]).await;
     let (status, _, _) = call(
         "POST",
         "/api/auth/cli/revoke",
@@ -427,6 +549,7 @@ async fn post_cli_token_relays_a_dead_refresh_token_as_invalid_grant() {
     serve_prophet(
         StatusCode::UNAUTHORIZED,
         r#"{"error":"invalid_grant","error_description":"refresh token expired"}"#,
+        &[],
     )
     .await;
     let (status, _, body) = call(
@@ -448,6 +571,7 @@ async fn post_cli_token_hides_the_services_own_client_failure() {
     serve_prophet(
         StatusCode::UNAUTHORIZED,
         r#"{"error":"invalid_client","error_description":"invalid app secret"}"#,
+        &[],
     )
     .await;
     let (status, _, body) = call(
