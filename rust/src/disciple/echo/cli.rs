@@ -28,7 +28,7 @@ pub const CLI_TARGET_REFUSAL: &str = "cli_challenge must be an S256 challenge, c
 const CLI_LOOPBACK_SCHEME: &str = "http";
 const CLI_LOOPBACK_HOSTNAME: &str = "localhost";
 const CLI_PAGE_ASSET_TYPE: &str = "cli_page";
-const CLI_PAGE_MAX_BYTES: usize = 1 << 20;
+const STORED_PAGE_MAX_BYTES: usize = 1 << 20;
 
 static CLI_CHALLENGE_PATTERN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[A-Za-z0-9_-]{43}$").expect("cli challenge pattern"));
@@ -38,22 +38,23 @@ static CLI_STATE_PATTERN: LazyLock<Regex> =
 const CLI_CODE_SOURCE: &str = include_str!("../../../../disciple/echo/cli/code.html");
 
 #[derive(Clone)]
-struct CliPage {
+struct StoredPage {
     asset_id: Uuid,
     updated_at: DateTime<Utc>,
     source: String,
 }
 
 #[derive(Deserialize)]
-struct CliPageAsset {
+struct StoredPageAsset {
     id: Uuid,
     #[serde(rename = "type")]
     kind: Option<String>,
     updated_at: DateTime<Utc>,
 }
 
-fn cli_page_cache() -> &'static Mutex<Option<CliPage>> {
-    static CACHE: LazyLock<Mutex<Option<CliPage>>> = LazyLock::new(|| Mutex::new(None));
+fn stored_page_cache() -> &'static Mutex<HashMap<String, StoredPage>> {
+    static CACHE: LazyLock<Mutex<HashMap<String, StoredPage>>> =
+        LazyLock::new(|| Mutex::new(HashMap::new()));
     &CACHE
 }
 
@@ -228,7 +229,10 @@ pub async fn respond_cli_code(request_id: Uuid, target: &str, code: &str) -> Res
         set_no_store(&mut response);
         return response;
     }
-    let body = render_cli_code(get_cli_page_source().await.as_deref(), code);
+    let body = render_cli_code(
+        get_stored_page_source(CLI_PAGE_ASSET_TYPE).await.as_deref(),
+        code,
+    );
     let mut response = (StatusCode::OK, body).into_response();
     set_no_store(&mut response);
     let h = response.headers_mut();
@@ -260,27 +264,34 @@ fn render_cli_code(stored: Option<&str>, code: &str) -> String {
     render(CLI_CODE_SOURCE)
 }
 
-async fn get_cli_page_source() -> Option<String> {
+pub(super) async fn get_stored_page_source(asset_type: &str) -> Option<String> {
     if get_debug_mode() != DebugMode::None {
         return None;
     }
     let ctx = Ctx::new();
-    let assets: Vec<CliPageAsset> = match client::get(&ctx, "asset").await {
+    let assets: Vec<StoredPageAsset> = match client::get(&ctx, "asset").await {
         Ok(assets) => assets,
         Err(e) => {
-            tracing::warn!("cli page list: {e}");
+            tracing::warn!("{asset_type} list: {e}");
             return None;
         }
     };
     let stored = assets
         .into_iter()
-        .filter(|a| a.kind.as_deref() == Some(CLI_PAGE_ASSET_TYPE))
+        .filter(|a| a.kind.as_deref() == Some(asset_type))
         .max_by_key(|a| a.updated_at);
     let Some(stored) = stored else {
-        *cli_page_cache().lock().expect("cli page") = None;
+        stored_page_cache()
+            .lock()
+            .expect("stored page")
+            .remove(asset_type);
         return None;
     };
-    let cached = cli_page_cache().lock().expect("cli page").clone();
+    let cached = stored_page_cache()
+        .lock()
+        .expect("stored page")
+        .get(asset_type)
+        .cloned();
     if let Some(page) =
         cached.filter(|p| p.asset_id == stored.id && p.updated_at == stored.updated_at)
     {
@@ -290,33 +301,36 @@ async fn get_cli_page_source() -> Option<String> {
     let resp = match client::get_stream(&ctx, &path, &HeaderMap::new()).await {
         Ok(resp) => resp,
         Err(e) => {
-            tracing::warn!("cli page data {}: {e}", stored.id);
+            tracing::warn!("{asset_type} data {}: {e}", stored.id);
             return None;
         }
     };
     let bytes = match resp.bytes().await {
-        Ok(bytes) if bytes.len() <= CLI_PAGE_MAX_BYTES => bytes,
+        Ok(bytes) if bytes.len() <= STORED_PAGE_MAX_BYTES => bytes,
         Ok(_) => {
             tracing::warn!(
-                "cli page read {}: larger than {CLI_PAGE_MAX_BYTES} bytes",
+                "{asset_type} read {}: larger than {STORED_PAGE_MAX_BYTES} bytes",
                 stored.id
             );
             return None;
         }
         Err(e) => {
-            tracing::warn!("cli page read {}: {e}", stored.id);
+            tracing::warn!("{asset_type} read {}: {e}", stored.id);
             return None;
         }
     };
     let Ok(source) = String::from_utf8(bytes.to_vec()) else {
-        tracing::warn!("cli page parse {}: not utf-8", stored.id);
+        tracing::warn!("{asset_type} parse {}: not utf-8", stored.id);
         return None;
     };
-    *cli_page_cache().lock().expect("cli page") = Some(CliPage {
-        asset_id: stored.id,
-        updated_at: stored.updated_at,
-        source: source.clone(),
-    });
+    stored_page_cache().lock().expect("stored page").insert(
+        asset_type.to_string(),
+        StoredPage {
+            asset_id: stored.id,
+            updated_at: stored.updated_at,
+            source: source.clone(),
+        },
+    );
     Some(source)
 }
 

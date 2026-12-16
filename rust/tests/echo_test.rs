@@ -420,6 +420,112 @@ async fn get_callback_shows_the_embedded_cli_page_when_the_stored_one_is_bad() {
     );
 }
 
+const ERROR_PAGE_COOKIES: [(&str, &str); 2] = [
+    (client::OAUTH_STATE_COOKIE, "st1"),
+    (client::LOGIN_RETRY_COOKIE, "1"),
+];
+
+#[tokio::test]
+async fn get_callback_shows_the_stored_error_page_on_the_second_failure_within_the_minute() {
+    let _env = env_lock();
+    serve_prophet(
+        StatusCode::OK,
+        "{}",
+        &[
+            (
+                "/sam/asset",
+                r#"{"data":[{"id":"00000000-0000-4000-8000-000000000001","type":"logo","updated_at":"2026-03-02T03:04:05Z"},{"id":"00000000-0000-4000-8000-0000000000c1","type":"error_page","updated_at":"2026-03-02T03:04:05Z"}]}"#,
+            ),
+            (
+                "/sam/asset/00000000-0000-4000-8000-0000000000c1/data",
+                r#"<p id="stored">{{.App}} {{.Error}} {{.Description}} {{.Logout}}</p>"#,
+            ),
+        ],
+    )
+    .await;
+    let (status, headers, body) = call(
+        "GET",
+        "/api/auth/callback?code=abc&state=other",
+        None,
+        &ERROR_PAGE_COOKIES,
+    )
+    .await;
+    assert!(
+        status == StatusCode::BAD_REQUEST
+            && body.contains(r#"<p id="stored">testapp invalid_request The sign in state does not match this browser. It failed twice within a minute, so it stops here instead of trying again. /api/auth/logout</p>"#),
+        "status {status} body {body}, want 400 with the stored page and its data"
+    );
+    assert_eq!(
+        headers.get("X-Frame-Options").and_then(|h| h.to_str().ok()),
+        Some("DENY")
+    );
+    assert_eq!(
+        headers.get("Cache-Control").and_then(|h| h.to_str().ok()),
+        Some("no-store")
+    );
+    assert!(headers.get("Content-Security-Policy").is_some());
+}
+
+#[tokio::test]
+async fn get_callback_shows_the_embedded_error_page_when_none_is_stored() {
+    let _env = env_lock();
+    serve_prophet(
+        StatusCode::OK,
+        "{}",
+        &[(
+            "/sam/asset",
+            r#"{"data":[{"id":"00000000-0000-4000-8000-000000000001","type":"logo","updated_at":"2026-03-02T03:04:05Z"}]}"#,
+        )],
+    )
+    .await;
+    let (status, _, body) = call(
+        "GET",
+        "/api/auth/callback?code=abc&state=other",
+        None,
+        &ERROR_PAGE_COOKIES,
+    )
+    .await;
+    assert!(
+        status == StatusCode::BAD_REQUEST
+            && body.contains("invalid_request")
+            && body.contains(r#"href="/api/auth/logout""#),
+        "status {status} body {body}, want 400 with the embedded page"
+    );
+}
+
+#[tokio::test]
+async fn get_callback_shows_the_embedded_error_page_when_the_stored_one_is_bad() {
+    let _env = env_lock();
+    serve_prophet(
+        StatusCode::OK,
+        "{}",
+        &[
+            (
+                "/sam/asset",
+                r#"{"data":[{"id":"00000000-0000-4000-8000-0000000000d2","type":"error_page","updated_at":"2026-04-02T03:04:05Z"}]}"#,
+            ),
+            (
+                "/sam/asset/00000000-0000-4000-8000-0000000000d2/data",
+                "<p>{{.Missing}}</p>",
+            ),
+        ],
+    )
+    .await;
+    let (status, _, body) = call(
+        "GET",
+        "/api/auth/callback?code=abc&state=other",
+        None,
+        &ERROR_PAGE_COOKIES,
+    )
+    .await;
+    assert!(
+        status == StatusCode::BAD_REQUEST
+            && body.contains("invalid_request")
+            && body.contains(r#"href="/api/auth/logout""#),
+        "status {status} body {body}, want 400 with the embedded page"
+    );
+}
+
 #[tokio::test]
 async fn get_callback_refuses_a_cli_login_with_a_foreign_state() {
     let _env = env_lock();

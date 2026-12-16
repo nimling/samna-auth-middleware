@@ -6,7 +6,7 @@ use http::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE, REFERRER_POLICY, SET_C
 use http::{HeaderMap, HeaderValue, StatusCode};
 use url::Url;
 
-use super::cli::{CLI_TARGET_REFUSAL, get_cli_target, respond_cli_code};
+use super::cli::{CLI_TARGET_REFUSAL, get_cli_target, get_stored_page_source, respond_cli_code};
 use super::respond::{get_request_id, redirect, respond_error, set_no_store};
 use crate::client::{self, auth::AuthError};
 use crate::shared::db::get_initiate_app;
@@ -28,6 +28,7 @@ const LOGIN_ERR_PROPHET: &str = "The sign in could not be completed.";
 const LOGIN_ERR_REFUSED: &str = "The sign in was refused.";
 const LOGIN_ERR_RETRY_EXHAUSTED: &str =
     "It failed twice within a minute, so it stops here instead of trying again.";
+const ERROR_PAGE_ASSET_TYPE: &str = "error_page";
 
 const LOGIN_ERROR_SOURCE: &str = include_str!("../../../../disciple/echo/login/error.html");
 
@@ -239,7 +240,8 @@ pub async fn get_callback(req: Request) -> Response {
             refused,
             &description,
             "the authorize request was answered with an error",
-        );
+        )
+        .await;
     }
     let code = params.get("code").cloned().unwrap_or_default();
     if code.is_empty() {
@@ -251,7 +253,8 @@ pub async fn get_callback(req: Request) -> Response {
             OAUTH_ERR_INVALID_REQUEST,
             LOGIN_ERR_NO_CODE,
             "no code in the callback",
-        );
+        )
+        .await;
     }
     let state_cookie = cookie_value(&headers, client::OAUTH_STATE_COOKIE).unwrap_or_default();
     if state_cookie.is_empty() || state_param.is_empty() || state_param != state_cookie {
@@ -263,7 +266,8 @@ pub async fn get_callback(req: Request) -> Response {
             OAUTH_ERR_INVALID_REQUEST,
             LOGIN_ERR_STATE,
             "state cookie missing or not equal to the state parameter",
-        );
+        )
+        .await;
     }
     let mut cookies = HeaderMap::new();
     if let Some(cli_target) =
@@ -288,7 +292,8 @@ pub async fn get_callback(req: Request) -> Response {
             OAUTH_ERR_INVALID_REQUEST,
             LOGIN_ERR_VERIFIER,
             "verifier cookie missing",
-        );
+        )
+        .await;
     };
     let root_slug = cfg().app_slug;
     let token_url = match client::token_url_for(&root_slug) {
@@ -329,7 +334,8 @@ pub async fn get_callback(req: Request) -> Response {
                 &t.code,
                 &description,
                 &t.to_string(),
-            );
+            )
+            .await;
         }
         Err(e) => {
             return respond_login_error(
@@ -340,7 +346,8 @@ pub async fn get_callback(req: Request) -> Response {
                 OAUTH_ERR_SERVER_ERROR,
                 LOGIN_ERR_PROPHET,
                 &e.to_string(),
-            );
+            )
+            .await;
         }
     };
     clear_cookie(&mut cookies, scope.as_ref(), client::PKCE_VERIFIER_COOKIE);
@@ -384,7 +391,7 @@ pub async fn get_callback(req: Request) -> Response {
     with_cookies(redirect(StatusCode::FOUND, &page_redirect), cookies)
 }
 
-fn respond_login_error(
+async fn respond_login_error(
     headers: &HeaderMap,
     scope: Option<&CookieScope>,
     auth_path: &str,
@@ -410,18 +417,29 @@ fn respond_login_error(
         .and_then(|v| v.parse().ok())
         .unwrap_or(0);
     if retries > 0 {
-        let body = render(
-            LOGIN_ERROR_SOURCE,
-            &[
-                ("App", &cfg().app_slug),
-                ("Error", code),
-                (
-                    "Description",
-                    &format!("{description} {LOGIN_ERR_RETRY_EXHAUSTED}"),
-                ),
-                ("Logout", &format!("{auth_path}logout")),
-            ],
-        );
+        let app = cfg().app_slug;
+        let exhausted = format!("{description} {LOGIN_ERR_RETRY_EXHAUSTED}");
+        let logout = format!("{auth_path}logout");
+        let values = [
+            ("App", app.as_str()),
+            ("Error", code),
+            ("Description", exhausted.as_str()),
+            ("Logout", logout.as_str()),
+        ];
+        let page = get_stored_page_source(ERROR_PAGE_ASSET_TYPE)
+            .await
+            .map(|source| render(&source, &values));
+        let body = match page {
+            Some(page) if !page.contains("{{") => page,
+            other => {
+                if other.is_some() {
+                    tracing::warn!(
+                        "{ERROR_PAGE_ASSET_TYPE} execute: the stored page holds an expression other than App, Error, Description and Logout"
+                    );
+                }
+                render(LOGIN_ERROR_SOURCE, &values)
+            }
+        };
         let mut response = (StatusCode::BAD_REQUEST, body).into_response();
         set_no_store(&mut response);
         let h = response.headers_mut();

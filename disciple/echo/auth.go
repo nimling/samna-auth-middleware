@@ -32,6 +32,7 @@ const (
 	loginErrProphet        = "The sign in could not be completed."
 	loginErrRefused        = "The sign in was refused."
 	loginErrRetryExhausted = "It failed twice within a minute, so it stops here instead of trying again."
+	errorPageAssetType     = "error_page"
 )
 
 //go:embed login/error.html
@@ -237,13 +238,19 @@ func respondLoginError(ctx *echo.Context, authPath string, next string, code str
 		retries, _ = strconv.Atoi(cookie.Value)
 	}
 	if retries > 0 {
+		page, err := getPageHTML(ctx, errorPageAssetType, loginErrorTemplate, TemplateLoginError{App: utils.Cfg().AppSlug, Error: code, Description: description + " " + loginErrRetryExhausted, Logout: authPath + "logout"})
+		if err != nil {
+			ctx.Logger().Error(fmt.Sprintf("respondLoginError: %v", err))
+			return respondError(ctx, http.StatusInternalServerError, "Internal Server Error")
+		}
 		header := ctx.Response().Header()
 		header.Set(echo.HeaderContentType, echo.MIMETextHTMLCharsetUTF8)
 		header.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
 		header.Set("X-Frame-Options", "DENY")
 		header.Set("Referrer-Policy", "no-referrer")
 		ctx.Response().WriteHeader(http.StatusBadRequest)
-		return loginErrorTemplate.Execute(ctx.Response(), TemplateLoginError{App: utils.Cfg().AppSlug, Error: code, Description: description + " " + loginErrRetryExhausted, Logout: authPath + "logout"})
+		_, err = ctx.Response().Write(page)
+		return err
 	}
 	utils.WriteCookie(ctx, &http.Cookie{Name: client.LoginRetryCookie, Value: strconv.Itoa(retries + 1), Path: "/", MaxAge: loginRetryWindow})
 

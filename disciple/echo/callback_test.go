@@ -188,6 +188,71 @@ func TestGetCallbackAnswersAnErrorPageOnTheSecondFailureWithinTheMinute(t *testi
 	}
 }
 
+func getErrorPageProphet(assetID string, updatedAt string, page string) *fakeProphet {
+	return &fakeProphet{status: http.StatusOK, body: `{}`, bodies: map[string]string{
+		"/sam/asset":                      `{"data":[{"id":"00000000-0000-4000-8000-000000000001","type":"logo","updated_at":"` + updatedAt + `"},{"id":"` + assetID + `","type":"error_page","updated_at":"` + updatedAt + `"}]}`,
+		"/sam/asset/" + assetID + "/data": page,
+	}}
+}
+
+func callErrorPage(t *testing.T) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, "/api/auth/callback?code=abc&state=other", nil)
+	req.AddCookie(&http.Cookie{Name: "sauth_oauth_state", Value: "st1"})
+	req.AddCookie(&http.Cookie{Name: "sauth_login_retry", Value: "1"})
+	rec := httptest.NewRecorder()
+	if err := saecho.GetCallback(echo.New().NewContext(req, rec)); err != nil {
+		t.Fatalf("GetCallback: %v", err)
+	}
+	return rec
+}
+
+func TestGetCallbackShowsTheStoredErrorPageOnTheSecondFailureWithinTheMinute(t *testing.T) {
+	getErrorPageProphet("00000000-0000-4000-8000-0000000000c1", "2026-03-02T03:04:05Z", `<p id="stored">{{.App}} {{.Error}} {{.Description}} {{.Logout}}</p>`).serve(t)
+
+	rec := callErrorPage(t)
+
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `<p id="stored">testapp invalid_request The sign in state does not match this browser. It failed twice within a minute, so it stops here instead of trying again. /api/auth/logout</p>`) {
+		t.Fatalf("status = %d body = %q, want 400 with the stored page and its data", rec.Code, rec.Body.String())
+	}
+	if !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/html") || rec.Header().Get("Content-Security-Policy") == "" || rec.Header().Get("X-Frame-Options") != "DENY" || rec.Header().Get("Cache-Control") != "no-store" {
+		t.Errorf("headers = %v, want the error page headers kept on a stored page", rec.Header())
+	}
+}
+
+func TestGetCallbackShowsTheEmbeddedErrorPageWhenNoneIsStored(t *testing.T) {
+	prophet := &fakeProphet{status: http.StatusOK, body: `{}`, bodies: map[string]string{"/sam/asset": `{"data":[{"id":"00000000-0000-4000-8000-000000000001","type":"logo","updated_at":"2026-03-02T03:04:05Z"}]}`}}
+	prophet.serve(t)
+
+	rec := callErrorPage(t)
+
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid_request") || !strings.Contains(rec.Body.String(), `href="/api/auth/logout"`) {
+		t.Fatalf("status = %d body = %q, want 400 with the embedded page", rec.Code, rec.Body.String())
+	}
+}
+
+func TestGetCallbackShowsTheEmbeddedErrorPageWhenTheStoredOneIsBad(t *testing.T) {
+	cases := []struct {
+		name    string
+		assetID string
+		page    string
+	}{
+		{"unparsable", "00000000-0000-4000-8000-0000000000d1", `<p>{{.Error</p>`},
+		{"unexecutable", "00000000-0000-4000-8000-0000000000d2", `<p>{{.Missing}}</p>`},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			getErrorPageProphet(c.assetID, "2026-04-02T03:04:05Z", c.page).serve(t)
+
+			rec := callErrorPage(t)
+
+			if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid_request") || !strings.Contains(rec.Body.String(), `href="/api/auth/logout"`) {
+				t.Fatalf("status = %d body = %q, want 400 with the embedded page", rec.Code, rec.Body.String())
+			}
+		})
+	}
+}
+
 func TestGetCallbackPassesTheRefusalOfTheAuthorizeRequestOn(t *testing.T) {
 	t.Setenv("SAUTH_PAGE_REDIRECT", "http://localhost:4200/")
 

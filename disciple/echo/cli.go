@@ -11,7 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
-	"sync/atomic"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -33,7 +33,7 @@ const (
 	cliLoopbackIPv6     = "::1"
 	cliLoopbackHostname = "localhost"
 	cliPageAssetType    = "cli_page"
-	cliPageMaxBytes     = 1 << 20
+	storedPageMaxBytes  = 1 << 20
 )
 
 var cliChallengePattern = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
@@ -63,19 +63,19 @@ type TemplateCliCode struct {
 	Code string
 }
 
-type cliPageAsset struct {
+type storedPageAsset struct {
 	ID        uuid.UUID `json:"id"`
 	Type      *string   `json:"type"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-type cliPage struct {
+type storedPage struct {
 	assetID   uuid.UUID
 	updatedAt time.Time
 	template  *template.Template
 }
 
-var cliPageCache atomic.Pointer[cliPage]
+var storedPageCache sync.Map
 
 func PostCliToken(ctx *echo.Context) error {
 	if utils.GetDebugMode() != utils.DebugModeNone {
@@ -190,7 +190,7 @@ func respondCliCode(ctx *echo.Context, target string, code string) error {
 		return Redirect(ctx, http.StatusFound, loopback.String())
 	}
 
-	page, err := getCliCodeHTML(ctx, TemplateCliCode{App: utils.Cfg().AppSlug, Code: code})
+	page, err := getPageHTML(ctx, cliPageAssetType, cliCodeTemplate, TemplateCliCode{App: utils.Cfg().AppSlug, Code: code})
 	if err != nil {
 		ctx.Logger().Error(fmt.Sprintf("respondCliCode: %v", err))
 		return respondError(ctx, http.StatusInternalServerError, "Internal Server Error")
@@ -216,59 +216,61 @@ func setNoStore(ctx *echo.Context) {
 	ctx.Response().Header().Set("Pragma", "no-cache")
 }
 
-func getCliPageTemplate(ctx *echo.Context) *template.Template {
+func getStoredPageTemplate(ctx *echo.Context, assetType string) *template.Template {
 	if utils.GetDebugMode() != utils.DebugModeNone {
 		return nil
 	}
 	reqCtx := ctx.Request().Context()
-	var assets []cliPageAsset
+	var assets []storedPageAsset
 	if err := client.Get(reqCtx, "asset", &assets); err != nil {
-		ctx.Logger().Warn(fmt.Sprintf("cli page list: %v", err))
+		ctx.Logger().Warn(fmt.Sprintf("%s list: %v", assetType, err))
 		return nil
 	}
-	var stored *cliPageAsset
+	var stored *storedPageAsset
 	for i := range assets {
-		if assets[i].Type != nil && *assets[i].Type == cliPageAssetType && (stored == nil || assets[i].UpdatedAt.After(stored.UpdatedAt)) {
+		if assets[i].Type != nil && *assets[i].Type == assetType && (stored == nil || assets[i].UpdatedAt.After(stored.UpdatedAt)) {
 			stored = &assets[i]
 		}
 	}
 	if stored == nil {
-		cliPageCache.Store(nil)
+		storedPageCache.Delete(assetType)
 		return nil
 	}
-	if cached := cliPageCache.Load(); cached != nil && cached.assetID == stored.ID && cached.updatedAt.Equal(stored.UpdatedAt) {
-		return cached.template
+	if value, ok := storedPageCache.Load(assetType); ok {
+		if cached := value.(*storedPage); cached.assetID == stored.ID && cached.updatedAt.Equal(stored.UpdatedAt) {
+			return cached.template
+		}
 	}
 	resp, err := client.GetStream(reqCtx, "asset/"+stored.ID.String()+"/data", nil)
 	if err != nil {
-		ctx.Logger().Warn(fmt.Sprintf("cli page data %s: %v", stored.ID, err))
+		ctx.Logger().Warn(fmt.Sprintf("%s data %s: %v", assetType, stored.ID, err))
 		return nil
 	}
 	defer resp.Body.Close()
-	source, err := io.ReadAll(io.LimitReader(resp.Body, cliPageMaxBytes))
+	source, err := io.ReadAll(io.LimitReader(resp.Body, storedPageMaxBytes))
 	if err != nil {
-		ctx.Logger().Warn(fmt.Sprintf("cli page read %s: %v", stored.ID, err))
+		ctx.Logger().Warn(fmt.Sprintf("%s read %s: %v", assetType, stored.ID, err))
 		return nil
 	}
-	parsed, err := template.New("code").Parse(string(source))
+	parsed, err := template.New(assetType).Parse(string(source))
 	if err != nil {
-		ctx.Logger().Warn(fmt.Sprintf("cli page parse %s: %v", stored.ID, err))
+		ctx.Logger().Warn(fmt.Sprintf("%s parse %s: %v", assetType, stored.ID, err))
 		return nil
 	}
-	cliPageCache.Store(&cliPage{assetID: stored.ID, updatedAt: stored.UpdatedAt, template: parsed})
+	storedPageCache.Store(assetType, &storedPage{assetID: stored.ID, updatedAt: stored.UpdatedAt, template: parsed})
 	return parsed
 }
 
-func getCliCodeHTML(ctx *echo.Context, data TemplateCliCode) ([]byte, error) {
+func getPageHTML(ctx *echo.Context, assetType string, builtin *template.Template, data any) ([]byte, error) {
 	var page bytes.Buffer
-	if stored := getCliPageTemplate(ctx); stored != nil {
+	if stored := getStoredPageTemplate(ctx, assetType); stored != nil {
 		err := stored.Execute(&page, data)
 		if err == nil {
 			return page.Bytes(), nil
 		}
-		ctx.Logger().Warn(fmt.Sprintf("cli page execute: %v", err))
+		ctx.Logger().Warn(fmt.Sprintf("%s execute: %v", assetType, err))
 		page.Reset()
 	}
-	err := cliCodeTemplate.Execute(&page, data)
+	err := builtin.Execute(&page, data)
 	return page.Bytes(), err
 }
