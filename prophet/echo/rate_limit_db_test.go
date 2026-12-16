@@ -127,3 +127,28 @@ func TestARateLimitScopeOnTheAnonymousUsersClaimOverridesTheFallbackOnTheProphet
 		t.Fatalf("the claim rate of 5 caps the sixth request, got %d", rec.Code)
 	}
 }
+
+func TestTheAnonymousNetworkCountsPerAppSlugOfThePathOnTheProphet(t *testing.T) {
+	getGrantFixture(t)
+	mw := smw.RateLimiter(uuid.NewString(), smw.RateBudget{Rate: 1, Burst: 1, Period: time.Minute})
+	e := echo.New()
+	e.GET("/api/app/:app_slug/thing", func(ctx *echo.Context) error { return ctx.NoContent(http.StatusOK) }, mw)
+	serve := func(slug string) int {
+		req := httptest.NewRequest(http.MethodGet, "/api/app/"+slug+"/thing", nil)
+		req.RemoteAddr = "203.0.113.90:1234"
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	first, second := "first-"+uuid.NewString(), "second-"+uuid.NewString()
+
+	if code := serve(first); code != http.StatusOK {
+		t.Fatalf("the first app of the path is served, got %d", code)
+	}
+	if code := serve(second); code != http.StatusOK {
+		t.Fatalf("another app slug in the path holds its own anonymous partition, got %d", code)
+	}
+	if code := serve(first); code != http.StatusTooManyRequests {
+		t.Fatalf("the anonymous partition of the first app slug is spent, got %d", code)
+	}
+}

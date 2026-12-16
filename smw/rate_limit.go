@@ -126,11 +126,21 @@ func countRate(rctx context.Context, ctx *echo.Context, feature string, fallback
 		key += "actor:" + actor.String()
 	} else {
 		if db.Prophet {
-			appID, err := anonymousApp(ctx, db)
-			if err != nil {
-				return res, err
+			app := ctx.Param("app_slug")
+			if app == "" {
+				app, _ = ctx.Get("app_slug").(string)
 			}
-			key += appID.String() + ":"
+			if app == "" {
+				app = ctx.Request().Header.Get("SAuth-App-Slug")
+			}
+			if app == "" {
+				appID, err := anonymousApp(ctx, db)
+				if err != nil {
+					return res, err
+				}
+				app = appID.String()
+			}
+			key += app + ":"
 		}
 		key += "net:" + networkPrefix(ctx).String()
 	}
