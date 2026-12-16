@@ -30,7 +30,7 @@ The release of this repo, in order, stopping on the first failure with the error
 
 ## 4. Mirror into `rust/`
 
-1. A Go change in a package the crate mirrors, `.claude/rules/structure.md` 9, lands in the matching module under `rust/src/`: the serde struct by json tag, a sentinel as an `Error` variant in `shared/error.rs`, the behaviour in place.
+1. A Go change in a package the crate mirrors, `.claude/rules/structure.md` 9, lands in the matching module under `rust/src/`: the serde struct by json tag, a sentinel as an `Error` variant in `rust/src/shared/error.rs`, the behaviour in place.
 2. A contract with a Rust side assertion updates `rust/tests/<module>_test.rs`; a route change is also run through `test/hurl/` against `rust/examples/disciple.rs`.
 3. A Go diff in a prophet only package makes this step a no op; say so in the commit message.
 
@@ -46,7 +46,7 @@ The release of this repo, in order, stopping on the first failure with the error
 
 1. Add `.nimpress/changelog/v<version>.md` for the version step 7 writes.
 2. Stage the files of the release by name with `git add <files>`, never another session's work, never `ts/dist/`, `node_modules/` or `rust/target/`. When the tree holds changes that are not the release, release from a clean clone, because `sbump` refuses a dirty tree.
-3. `git commit -m "<one line>"` describing the user visible change, `#<number>: <description>` when an issue covers it: `~/.claude/rules/git.md`.
+3. `git commit -m "<one line>"` describing the user visible change, `#<number>: <description>` when an issue covers it: `~/.claude/shared/git.md`.
 4. `git push` on the current branch. Nothing to commit after `.gitignore` drops the build outputs: skip the commit and still push.
 
 ## 7. Bump and tag
