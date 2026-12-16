@@ -53,3 +53,8 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON claimius.dpop_jti TO claimius_reader;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON claimius.dpop_jti TO claimius_disciple_client;
 
+GRANT SELECT, INSERT, UPDATE, DELETE ON claimius.rate_limit TO claimius_writer;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON claimius.rate_limit TO claimius_reader;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON claimius.rate_limit TO claimius_disciple_client;

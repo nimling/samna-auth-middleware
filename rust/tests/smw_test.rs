@@ -4,14 +4,16 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::body::Body;
-use axum::extract::Request;
+use axum::extract::{ConnectInfo, Request};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use http::{HeaderMap, HeaderValue, StatusCode};
-use samna_auth_middleware::smw::{self, RateLimiter, UserAuth};
+use samna_auth_middleware::disciple::sdb;
+use samna_auth_middleware::smw::{self, RateBudget, UserAuth};
 use samna_auth_middleware::utils;
 use tower::ServiceExt;
 use url::Url;
+use uuid::Uuid;
 
 static ENV: Mutex<()> = Mutex::new(());
 
@@ -234,35 +236,183 @@ async fn get_origin_allowed_admits_the_initiate_app_origins() {
     }
 }
 
-#[test]
-fn a_rate_limiter_counts_per_key_inside_its_window() {
-    let limiter = RateLimiter::new(None);
-    for _ in 0..3 {
-        assert!(limiter.allow("a", 3, Duration::from_secs(60)));
+fn database_available() -> bool {
+    std::env::var("PGHOST").is_ok_and(|h| !h.is_empty())
+}
+
+async fn init_database() -> &'static samna_auth_middleware::shared::Db {
+    unsafe {
+        std::env::set_var(
+            "SAUTH_DEBUG_USER_ID",
+            "a0000000-0000-4000-8000-00000000000a",
+        );
+        std::env::set_var("SAUTH_APP_SLUG", "testapp");
+        std::env::set_var("SAUTH_APP_SECRET", "app-secret");
+        std::env::set_var(
+            "SAUTH_REDIRECT_URI",
+            "http://localhost:4200/api/auth/callback",
+        );
     }
-    assert!(
-        !limiter.allow("a", 3, Duration::from_secs(60)),
-        "the fourth call in the window is refused"
-    );
-    assert!(
-        limiter.allow("b", 3, Duration::from_secs(60)),
-        "another key has its own window"
+    match sdb::instance() {
+        Some(db) => db,
+        None => sdb::init().await.expect("sdb init"),
+    }
+}
+
+fn rate_app(feature: &str, rate: i64) -> Router {
+    let budget = RateBudget {
+        rate,
+        burst: rate,
+        period: Duration::from_secs(60),
+    };
+    Router::new()
+        .route("/", get(|| async { StatusCode::OK }))
+        .layer(axum::middleware::from_fn_with_state(
+            smw::rate_limiter(feature, budget),
+            smw::rate_limited,
+        ))
+}
+
+async fn rate_request(app: &Router, ip: &str, cookie: Option<&str>) -> Response {
+    let mut req = Request::builder().uri("/").body(Body::empty()).unwrap();
+    req.extensions_mut()
+        .insert(ConnectInfo(SocketAddr::new(ip.parse().unwrap(), 1234)));
+    if let Some(cookie) = cookie {
+        req.headers_mut().insert(
+            http::header::COOKIE,
+            HeaderValue::from_str(&format!("sauth_anonymous_id={cookie}")).unwrap(),
+        );
+    }
+    app.clone().oneshot(req).await.unwrap()
+}
+
+#[tokio::test]
+#[ignore]
+async fn the_fallback_budget_answers_429_with_retry_after_past_the_rate() {
+    if !database_available() {
+        return;
+    }
+    init_database().await;
+    let app = rate_app(&Uuid::new_v4().to_string(), 3);
+    for call in 1..=3 {
+        let response = rate_request(&app, "203.0.113.7", None).await;
+        assert_eq!(response.status(), StatusCode::OK, "call {call} is served");
+    }
+    let response = rate_request(&app, "203.0.113.7", None).await;
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    let wait: i64 = response
+        .headers()
+        .get("Retry-After")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.parse().ok())
+        .expect("Retry-After in whole seconds");
+    assert!(wait >= 1);
+    assert_eq!(
+        rate_request(&app, "203.0.113.8", None).await.status(),
+        StatusCode::OK,
+        "another address has its own budget"
     );
 }
 
-#[test]
-fn a_go_duration_parses() {
+#[tokio::test]
+#[ignore]
+async fn an_ipv6_sixty_four_shares_one_partition() {
+    if !database_available() {
+        return;
+    }
+    init_database().await;
+    let app = rate_app(&Uuid::new_v4().to_string(), 1);
     assert_eq!(
-        smw::rate_limit::parse_go_duration("1m30s"),
-        Some(Duration::from_secs(90))
+        rate_request(&app, "2001:db8:1:2::1", None).await.status(),
+        StatusCode::OK
     );
     assert_eq!(
-        smw::rate_limit::parse_go_duration("250ms"),
-        Some(Duration::from_millis(250))
+        rate_request(&app, "2001:db8:1:2:ffff:ffff:ffff:ffff", None)
+            .await
+            .status(),
+        StatusCode::TOO_MANY_REQUESTS,
+        "two addresses of one /64 share a partition"
     );
     assert_eq!(
-        smw::rate_limit::parse_go_duration("2h"),
-        Some(Duration::from_secs(7200))
+        rate_request(&app, "2001:db8:1:3::1", None).await.status(),
+        StatusCode::OK,
+        "another /64 has its own partition"
     );
-    assert_eq!(smw::rate_limit::parse_go_duration("soon"), None);
+}
+
+#[tokio::test]
+#[ignore]
+async fn a_different_anonymous_cookie_does_not_give_a_new_partition() {
+    if !database_available() {
+        return;
+    }
+    init_database().await;
+    let app = rate_app(&Uuid::new_v4().to_string(), 1);
+    let first = Uuid::new_v4().to_string();
+    let second = Uuid::new_v4().to_string();
+    assert_eq!(
+        rate_request(&app, "203.0.113.20", Some(&first))
+            .await
+            .status(),
+        StatusCode::OK
+    );
+    assert_eq!(
+        rate_request(&app, "203.0.113.20", Some(&second))
+            .await
+            .status(),
+        StatusCode::TOO_MANY_REQUESTS
+    );
+    assert_eq!(
+        rate_request(&app, "203.0.113.20", None).await.status(),
+        StatusCode::TOO_MANY_REQUESTS
+    );
+}
+
+#[tokio::test]
+#[ignore]
+async fn the_rate_limit_headers_answer_allowed_and_refused_requests() {
+    if !database_available() {
+        return;
+    }
+    init_database().await;
+    let app = rate_app(&Uuid::new_v4().to_string(), 2);
+    let header = |response: &Response, name: &str| {
+        response
+            .headers()
+            .get(name)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string)
+    };
+
+    let allowed = rate_request(&app, "203.0.113.50", None).await;
+    assert_eq!(allowed.status(), StatusCode::OK);
+    assert_eq!(header(&allowed, "X-RateLimit-Limit").as_deref(), Some("2"));
+    assert_eq!(
+        header(&allowed, "X-RateLimit-Remaining").as_deref(),
+        Some("1")
+    );
+    let reset: i64 = header(&allowed, "X-RateLimit-Reset")
+        .and_then(|v| v.parse().ok())
+        .expect("seconds to reset");
+    assert!((1..=60).contains(&reset));
+    assert_eq!(header(&allowed, "Retry-After"), None);
+
+    rate_request(&app, "203.0.113.50", None).await;
+    let refused = rate_request(&app, "203.0.113.50", None).await;
+    assert_eq!(refused.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(header(&refused, "X-RateLimit-Limit").as_deref(), Some("2"));
+    assert_eq!(
+        header(&refused, "X-RateLimit-Remaining").as_deref(),
+        Some("0")
+    );
+    assert!(
+        header(&refused, "X-RateLimit-Reset")
+            .and_then(|v| v.parse::<i64>().ok())
+            .is_some_and(|v| v >= 1)
+    );
+    assert!(
+        header(&refused, "Retry-After")
+            .and_then(|v| v.parse::<i64>().ok())
+            .is_some_and(|v| v >= 1)
+    );
 }

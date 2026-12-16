@@ -51,6 +51,6 @@ func RegisterCapture(g *echo.Group) {
 
 func RegisterCli(g *echo.Group) {
 	cli := g.Group("/cli")
-	cli.POST("/token", h.PostCliToken, smw.RateLimit)
-	cli.POST("/revoke", h.PostCliRevoke, smw.RateLimit)
+	cli.POST("/token", h.PostCliToken, smw.RateLimiter("cli", smw.RateSettings()))
+	cli.POST("/revoke", h.PostCliRevoke, smw.RateLimiter("cli", smw.RateSettings()))
 }

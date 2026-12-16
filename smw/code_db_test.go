@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -656,8 +657,8 @@ func TestAnAnonymousRequestIsRateLimitedFromTheEnvironment(t *testing.T) {
 		}
 	}
 	rec := request("")
-	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "120" {
-		t.Fatalf("past SAUTH_RATE_LIMIT requests per SAUTH_RATE_PERIOD an address gets 429 with Retry-After, got %d %q", rec.Code, rec.Header().Get("Retry-After"))
+	if retry, err := strconv.Atoi(rec.Header().Get("Retry-After")); rec.Code != http.StatusTooManyRequests || err != nil || retry < 1 || retry > 120 {
+		t.Fatalf("past SAUTH_RATE_LIMIT requests per SAUTH_RATE_PERIOD an address gets 429 with Retry-After the seconds left of the period, got %d %q", rec.Code, rec.Header().Get("Retry-After"))
 	}
 	if rec := request("wrong"); rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("a code resolution counts against the same limit, got %d", rec.Code)

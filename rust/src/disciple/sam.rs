@@ -755,14 +755,21 @@ pub fn register_capture(router: Router) -> Router {
 }
 
 pub fn register_cli(router: Router) -> Router {
+    let limiter = smw::rate_limiter("cli", smw::rate_settings());
     router
         .route(
             "/cli/token",
-            post(h::post_cli_token).layer(axum::middleware::from_fn(smw::rate_limit)),
+            post(h::post_cli_token).layer(axum::middleware::from_fn_with_state(
+                limiter.clone(),
+                smw::rate_limited,
+            )),
         )
         .route(
             "/cli/revoke",
-            post(h::post_cli_revoke).layer(axum::middleware::from_fn(smw::rate_limit)),
+            post(h::post_cli_revoke).layer(axum::middleware::from_fn_with_state(
+                limiter,
+                smw::rate_limited,
+            )),
         )
 }
 

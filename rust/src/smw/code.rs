@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::main::{Actor, RequestCtx, is_navigation, respond_unauthenticated};
 use super::models::ACCESS_TOKEN_COOKIE_KEY;
-use super::rate_limit::{allow_default, rate_key, respond_rate_limited};
+use super::rate_limit::{check_rate, rate_settings, with_rate_headers};
 use crate::analytics;
 use crate::disciple::sdb;
 use crate::shared::claims::PublicClaimsFind;
@@ -139,7 +139,7 @@ fn respond_code_refused() -> Response {
     (StatusCode::UNAUTHORIZED, "Unauthorized").into_response()
 }
 
-fn respond_unavailable(what: &str, err: &Error) -> Response {
+pub(super) fn respond_unavailable(what: &str, err: &Error) -> Response {
     tracing::error!("{what}: {err}");
     (StatusCode::SERVICE_UNAVAILABLE, "Service Unavailable").into_response()
 }
@@ -183,51 +183,54 @@ pub async fn serve_code(
         }
         return no_referrer(next.run(req).await);
     }
-    if source != CodeSource::Cookie {
-        let addr = req
-            .extensions()
-            .get::<ConnectInfo<SocketAddr>>()
-            .map(|c| c.0);
-        if let Err(period) = allow_default(&rate_key(&headers, addr)) {
-            return respond_rate_limited(period);
+    let rate = if source == CodeSource::Cookie {
+        HeaderMap::new()
+    } else {
+        match check_rate(&req, "code", rate_settings()).await {
+            Ok(rate) => rate,
+            Err(response) => return response,
         }
-    }
-    let access = match db.get_code_access(&ctx, &value).await {
-        Ok(a) => a,
-        Err(Error::CodeInvalid) => {
+    };
+    let response = async {
+        let access = match db.get_code_access(&ctx, &value).await {
+            Ok(a) => a,
+            Err(Error::CodeInvalid) => {
+                if source == CodeSource::Cookie {
+                    clear_code_cookie(&mut cookies);
+                    return with_cookies(no_referrer(next.run(req).await), cookies);
+                }
+                return no_referrer(respond_code_refused());
+            }
+            Err(e) => return respond_unavailable("resolve access code", &e),
+        };
+        let user_id = req
+            .extensions()
+            .get::<Actor>()
+            .map(|a| a.0)
+            .unwrap_or(Uuid::nil());
+        if let Err(e) = db.post_code_redeem(&ctx, &value, user_id).await {
             if source == CodeSource::Cookie {
                 clear_code_cookie(&mut cookies);
-                return with_cookies(no_referrer(next.run(req).await), cookies);
             }
-            return no_referrer(respond_code_refused());
+            if matches!(e, Error::CodeInvalid) {
+                return with_cookies(no_referrer(respond_code_refused()), cookies);
+            }
+            return with_cookies(
+                respond_unavailable(&format!("redeem access code {}", access.code.id), &e),
+                cookies,
+            );
         }
-        Err(e) => return respond_unavailable("resolve access code", &e),
-    };
-    let user_id = req
-        .extensions()
-        .get::<Actor>()
-        .map(|a| a.0)
-        .unwrap_or(Uuid::nil());
-    if let Err(e) = db.post_code_redeem(&ctx, &value, user_id).await {
         if source == CodeSource::Cookie {
             clear_code_cookie(&mut cookies);
         }
-        if matches!(e, Error::CodeInvalid) {
-            return with_cookies(no_referrer(respond_code_refused()), cookies);
+        req.extensions_mut().insert(CodeKey(access));
+        if source == CodeSource::Query && is_navigation_get(&method, &headers) {
+            return with_cookies(no_referrer(respond_code_stripped(&uri)), cookies);
         }
-        return with_cookies(
-            respond_unavailable(&format!("redeem access code {}", access.code.id), &e),
-            cookies,
-        );
+        with_cookies(no_referrer(next.run(req).await), cookies)
     }
-    if source == CodeSource::Cookie {
-        clear_code_cookie(&mut cookies);
-    }
-    req.extensions_mut().insert(CodeKey(access));
-    if source == CodeSource::Query && is_navigation_get(&method, &headers) {
-        return with_cookies(no_referrer(respond_code_stripped(&uri)), cookies);
-    }
-    with_cookies(no_referrer(next.run(req).await), cookies)
+    .await;
+    with_rate_headers(response, rate)
 }
 
 fn no_referrer(mut response: Response) -> Response {
@@ -285,82 +288,90 @@ pub async fn serve_anonymous(
         .get::<ConnectInfo<SocketAddr>>()
         .map(|c| c.0);
     let headers = req.headers().clone();
-    if let Err(period) = allow_default(&rate_key(&headers, addr)) {
-        return respond_rate_limited(period);
-    }
     let Some(db) = sdb::instance() else {
         return respond_unauthenticated(&headers);
     };
-    let mut ctx = req
-        .extensions()
-        .get::<RequestCtx>()
-        .map(|c| c.0.clone())
-        .unwrap_or_default();
-    let mut cookies = HeaderMap::new();
-    let public = match db.get_public_claims(&ctx, Uuid::nil()).await {
-        Ok(p) => p,
-        Err(e) => return respond_unavailable("load public claims", &e),
+    let rate = match check_rate(&req, "anonymous", rate_settings()).await {
+        Ok(rate) => rate,
+        Err(response) => return response,
     };
-    let method = req.method().clone();
-    let uri = req.uri().clone();
-    let mut referrer = false;
-    if !value.is_empty() {
-        referrer = true;
-        let hash = get_code_hash(&value);
-        match public.find(&hash) {
-            Some(claim)
-                if claim.accepts(
-                    &hash,
-                    source == CodeSource::Query,
-                    source == CodeSource::Header,
-                    source == CodeSource::Cookie,
-                ) =>
-            {
-                ctx = ctx.with_code_hash(&hash);
-                req.extensions_mut().insert(RequestCtx(ctx.clone()));
-                if source == CodeSource::Query
-                    && claim.samk.as_ref().is_some_and(|s| s.cookie)
-                    && is_navigation_get(&method, &headers)
+    let response = async {
+        let mut ctx = req
+            .extensions()
+            .get::<RequestCtx>()
+            .map(|c| c.0.clone())
+            .unwrap_or_default();
+        let mut cookies = HeaderMap::new();
+        let public = match db.get_public_claims(&ctx, Uuid::nil()).await {
+            Ok(p) => p,
+            Err(e) => return respond_unavailable("load public claims", &e),
+        };
+        let method = req.method().clone();
+        let uri = req.uri().clone();
+        let mut referrer = false;
+        if !value.is_empty() {
+            referrer = true;
+            let hash = get_code_hash(&value);
+            match public.find(&hash) {
+                Some(claim)
+                    if claim.accepts(
+                        &hash,
+                        source == CodeSource::Query,
+                        source == CodeSource::Header,
+                        source == CodeSource::Cookie,
+                    ) =>
                 {
-                    write_code_cookie(&mut cookies, &value, 0, claim.ends_at);
-                    return with_cookies(no_referrer(respond_code_stripped(&uri)), cookies);
+                    ctx = ctx.with_code_hash(&hash);
+                    req.extensions_mut().insert(RequestCtx(ctx.clone()));
+                    if source == CodeSource::Query
+                        && claim.samk.as_ref().is_some_and(|s| s.cookie)
+                        && is_navigation_get(&method, &headers)
+                    {
+                        write_code_cookie(&mut cookies, &value, 0, claim.ends_at);
+                        return with_cookies(no_referrer(respond_code_stripped(&uri)), cookies);
+                    }
                 }
-            }
-            Some(_) => {
-                if source != CodeSource::Cookie {
-                    return no_referrer(respond_code_refused());
-                }
-                clear_code_cookie(&mut cookies);
-            }
-            None => match db.get_code_access(&ctx, &value).await {
-                Ok(_) => return no_referrer(serve_invite_login(&uri, &method, &headers, &value)),
-                Err(Error::CodeInvalid) => {
+                Some(_) => {
                     if source != CodeSource::Cookie {
                         return no_referrer(respond_code_refused());
                     }
                     clear_code_cookie(&mut cookies);
                 }
-                Err(e) => return respond_unavailable("resolve access code", &e),
-            },
+                None => match db.get_code_access(&ctx, &value).await {
+                    Ok(_) => {
+                        return no_referrer(serve_invite_login(&uri, &method, &headers, &value));
+                    }
+                    Err(Error::CodeInvalid) => {
+                        if source != CodeSource::Cookie {
+                            return no_referrer(respond_code_refused());
+                        }
+                        clear_code_cookie(&mut cookies);
+                    }
+                    Err(e) => return respond_unavailable("resolve access code", &e),
+                },
+            }
         }
+        if public.is_empty() {
+            return with_cookies(respond_unauthenticated(&headers), cookies);
+        }
+        req.extensions_mut().insert(Actor(*ANONYMOUS_USER_ID));
+        let (anonymous, anonymous_cookie) = analytics::anonymous_id(&headers, None);
+        if let Some(c) = anonymous_cookie {
+            crate::utils::cookie::write_cookie(&mut cookies, None, &c);
+        }
+        super::telemetry::stamp_anonymous(db, &ctx, &headers, addr, &anonymous).await;
+        req.extensions_mut().insert(AnonymousKey(anonymous));
+        let mut response = next.run(req).await;
+        if response.status() == StatusCode::FORBIDDEN {
+            *response.status_mut() = StatusCode::UNAUTHORIZED;
+        }
+        if referrer {
+            response = no_referrer(response);
+        }
+        with_cookies(response, cookies)
     }
-    if public.is_empty() {
-        return with_cookies(respond_unauthenticated(&headers), cookies);
-    }
-    req.extensions_mut().insert(Actor(*ANONYMOUS_USER_ID));
-    let (anonymous, anonymous_cookie) = analytics::anonymous_id(&headers, None);
-    if let Some(c) = anonymous_cookie {
-        crate::utils::cookie::write_cookie(&mut cookies, None, &c);
-    }
-    req.extensions_mut().insert(AnonymousKey(anonymous));
-    let mut response = next.run(req).await;
-    if response.status() == StatusCode::FORBIDDEN {
-        *response.status_mut() = StatusCode::UNAUTHORIZED;
-    }
-    if referrer {
-        response = no_referrer(response);
-    }
-    with_cookies(response, cookies)
+    .await;
+    with_rate_headers(response, rate)
 }
 
 pub fn access_token_cookie(headers: &HeaderMap) -> Option<String> {

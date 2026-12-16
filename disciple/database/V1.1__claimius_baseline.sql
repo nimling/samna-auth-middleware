@@ -1261,6 +1261,13 @@ CREATE UNLOGGED TABLE IF NOT EXISTS claimius.dpop_jti (
 
 CREATE INDEX IF NOT EXISTS idx_dpop_jti_expires_at ON claimius.dpop_jti (expires_at);
 
+CREATE UNLOGGED TABLE IF NOT EXISTS claimius.rate_limit (
+    key text PRIMARY KEY,
+    tat timestamptz NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_rate_limit_tat ON claimius.rate_limit (tat);
+
 
 CREATE TABLE IF NOT EXISTS claimius.notification (
                                                      id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),

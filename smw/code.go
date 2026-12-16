@@ -111,8 +111,8 @@ func serveCode(ctx *echo.Context, value string, source codeSource, proceed echo.
 		return proceed(ctx)
 	}
 	if source != codeSourceCookie {
-		if limit, period := rateSettings(); !rateLimit.allow(rateKey(ctx), limit, period) {
-			return respondRateLimited(ctx, period)
+		if limited, err := rateLimited(ctx, "code", RateSettings()); limited {
+			return err
 		}
 	}
 	access, err := sdb.Instance().GetCodeAccess(reqCtx, value)
@@ -192,12 +192,12 @@ func AnonymousMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 }
 
 func serveAnonymous(ctx *echo.Context, value string, source codeSource, proceed echo.HandlerFunc) error {
-	if limit, period := rateSettings(); !rateLimit.allow(rateKey(ctx), limit, period) {
-		return respondRateLimited(ctx, period)
-	}
 	instance := anonymousDB()
 	if instance == nil {
 		return respondUnauthenticated(ctx)
+	}
+	if limited, err := rateLimited(ctx, "anonymous", RateSettings()); limited {
+		return err
 	}
 	reqCtx := ctx.Request().Context()
 	appID, err := anonymousApp(ctx, instance)
@@ -249,7 +249,9 @@ func serveAnonymous(ctx *echo.Context, value string, source codeSource, proceed 
 	}
 	ctx.Set(UserIDKey, userID)
 	StampActor(ctx, userID)
-	ctx.Set(AnonymousKey, analytics.AnonymousID(ctx))
+	anonymousID := analytics.AnonymousID(ctx)
+	ctx.Set(AnonymousKey, anonymousID)
+	stampAnonymous(ctx, instance, anonymousID)
 	res, err := echo.UnwrapResponse(ctx.Response())
 	if err != nil {
 		return err
