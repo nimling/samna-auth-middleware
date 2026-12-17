@@ -1266,6 +1266,87 @@ COMMENT ON FUNCTION claimius.get_app_cost(UUID, UUID, TEXT, TIMESTAMPTZ, TIMESTA
 GRANT EXECUTE ON FUNCTION claimius.get_app_cost(UUID, UUID, TEXT, TIMESTAMPTZ, TIMESTAMPTZ, TEXT, TEXT, TEXT, UUID)
     TO claimius_disciple_client, claimius_writer, claimius_admin, claimius_reader;
 
+DROP FUNCTION IF EXISTS claimius.get_app_cost_rows(UUID, UUID[], TIMESTAMPTZ, TIMESTAMPTZ, TEXT[]);
+
+CREATE OR REPLACE FUNCTION claimius.get_app_cost_rows(
+    p_user_id    UUID,
+    p_owner_ids  UUID[],
+    p_from       TIMESTAMPTZ DEFAULT NULL,
+    p_to         TIMESTAMPTZ DEFAULT NULL,
+    p_statuses   TEXT[] DEFAULT NULL
+) RETURNS TABLE (
+    id            UUID,
+    app_id        UUID,
+    module        TEXT,
+    kind          TEXT,
+    period_start  TIMESTAMPTZ,
+    period_end    TIMESTAMPTZ,
+    quantity      NUMERIC,
+    unit          TEXT,
+    unit_price    NUMERIC,
+    amount        NUMERIC,
+    currency      TEXT,
+    status        TEXT,
+    detail        JSONB,
+    sa_owner_id   UUID
+) AS $$
+BEGIN
+    RETURN QUERY
+        SELECT c.id, c.app_id, c.module, c.kind, c.period_start, c.period_end, c.quantity, c.unit, c.unit_price,
+               c.amount, c.currency, c.status, c.detail, c.sa_owner_id
+        FROM claimius.app_cost c
+        WHERE c.sa_deleted_at IS NULL
+          AND c.sa_owner_id IN (
+              SELECT d.object_id
+              FROM unnest(p_owner_ids) AS o(owner_id)
+                  CROSS JOIN LATERAL claimius.get_owner_descendants('claimius.organization', o.owner_id) d
+              WHERE d.object_type = 'claimius.organization'
+                AND EXISTS (SELECT 1 FROM claimius.get_access(p_user_id, o.owner_id, 'claimius.organization', 4)))
+          AND (p_from IS NULL OR c.period_start >= p_from)
+          AND (p_to IS NULL OR c.period_start < p_to)
+          AND (p_statuses IS NULL OR c.status = ANY(p_statuses))
+          AND NOT EXISTS (SELECT 1 FROM claimius.app_cost s WHERE s.supersedes_id = c.id AND s.sa_deleted_at IS NULL)
+        ORDER BY c.period_start, c.app_id, c.module, c.ref;
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = claimius, pg_temp;
+
+COMMENT ON FUNCTION claimius.get_app_cost_rows(UUID, UUID[], TIMESTAMPTZ, TIMESTAMPTZ, TEXT[]) IS 'The live cost rows, one per row, of every app whose owning organization is one of p_owner_ids or lies below one in the ownership tree, by get_owner_descendants. Only an owner the reader holds READ on through get_access counts, with its subtree; any other owner, and an inactive reader, gives no rows. p_from and p_to bound period_start as [p_from, p_to), either NULL for open; p_statuses keeps the rows whose status is in it, NULL for any. A row some live row names in supersedes_id is left out. Ordered by period_start, app, module and ref. The bucketed read is get_app_cost.';
+
+GRANT EXECUTE ON FUNCTION claimius.get_app_cost_rows(UUID, UUID[], TIMESTAMPTZ, TIMESTAMPTZ, TEXT[])
+    TO claimius_writer, claimius_admin, claimius_reader;
+
+DROP FUNCTION IF EXISTS claimius.update_app_cost_status(UUID, UUID[], TEXT[], TEXT);
+
+CREATE OR REPLACE FUNCTION claimius.update_app_cost_status(
+    p_user_id        UUID,
+    p_ids            UUID[],
+    p_from_statuses  TEXT[],
+    p_status         TEXT
+) RETURNS TABLE (
+    cost_id UUID
+) AS $$
+BEGIN
+    IF p_status IS NULL OR p_status NOT IN ('estimated', 'settled', 'invoiced') THEN
+        RAISE EXCEPTION 'update_app_cost_status: status must be estimated, settled or invoiced, got %', p_status USING ERRCODE = '22023';
+    END IF;
+
+    RETURN QUERY
+        UPDATE claimius.app_cost c
+           SET status = p_status
+         WHERE c.id = ANY(p_ids)
+           AND c.sa_deleted_at IS NULL
+           AND c.status = ANY(p_from_statuses)
+           AND NOT EXISTS (SELECT 1 FROM claimius.app_cost s WHERE s.supersedes_id = c.id AND s.sa_deleted_at IS NULL)
+           AND EXISTS (SELECT 1 FROM claimius.get_access(p_user_id, c.sa_owner_id, 'claimius.organization', 2))
+        RETURNING c.id;
+END;
+$$ LANGUAGE plpgsql;
+
+COMMENT ON FUNCTION claimius.update_app_cost_status(UUID, UUID[], TEXT[], TEXT) IS 'Sets status to p_status on the live, not superseded cost rows among p_ids whose status is in p_from_statuses and whose owning organization the user holds WRITE on through get_access, in one statement, and returns the ids it changed. A row that is missing, deleted, superseded, already in another status or not writable is left alone and is not returned, so a caller that gets fewer ids than it sent knows a row moved on. A status other than estimated, settled or invoiced raises 22023.';
+
+GRANT EXECUTE ON FUNCTION claimius.update_app_cost_status(UUID, UUID[], TEXT[], TEXT)
+    TO claimius_writer;
+
 DROP FUNCTION IF EXISTS claimius.get_owner_graph(UUID, UUID, INTEGER);
 DROP FUNCTION IF EXISTS claimius.get_claim_graph(UUID, UUID, INTEGER);
 

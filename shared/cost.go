@@ -3,6 +3,7 @@ package shared
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/uptrace/bun"
+	"github.com/uptrace/bun/dialect/pgdialect"
 )
 
 const (
@@ -184,6 +186,59 @@ func GetAppCost(ctx context.Context, db *DB, userID, appID uuid.UUID, query AppC
 		return nil, err
 	}
 	return buckets, nil
+}
+
+type AppCostRow struct {
+	ID          uuid.UUID       `bun:"id" json:"id"`
+	AppID       uuid.UUID       `bun:"app_id" json:"app_id"`
+	Module      string          `bun:"module" json:"module"`
+	Kind        string          `bun:"kind" json:"kind"`
+	PeriodStart time.Time       `bun:"period_start" json:"period_start"`
+	PeriodEnd   time.Time       `bun:"period_end" json:"period_end"`
+	Quantity    float64         `bun:"quantity" json:"quantity"`
+	Unit        string          `bun:"unit" json:"unit"`
+	UnitPrice   *float64        `bun:"unit_price" json:"unit_price"`
+	Amount      float64         `bun:"amount" json:"amount"`
+	Currency    string          `bun:"currency" json:"currency"`
+	Status      string          `bun:"status" json:"status"`
+	Detail      json.RawMessage `bun:"detail,type:jsonb" json:"detail"`
+	OwnerID     uuid.UUID       `bun:"sa_owner_id" json:"sa_owner_id"`
+}
+
+type AppCostRowsQuery struct {
+	OwnerIDs []uuid.UUID
+	Statuses []string
+	From     time.Time
+	To       time.Time
+}
+
+func GetAppCostRows(ctx context.Context, db *DB, userID uuid.UUID, query AppCostRowsQuery) ([]AppCostRow, error) {
+	var from, to *time.Time
+	if !query.From.IsZero() {
+		from = &query.From
+	}
+	if !query.To.IsZero() {
+		to = &query.To
+	}
+	var statuses any
+	if query.Statuses != nil {
+		statuses = pgdialect.Array(query.Statuses)
+	}
+	rows := make([]AppCostRow, 0)
+	err := db.NewRaw("SELECT * FROM claimius.get_app_cost_rows(?, ?, ?, ?, ?)", userID, pgdialect.Array(query.OwnerIDs), from, to, statuses).Scan(ctx, &rows)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	return rows, nil
+}
+
+func (d *DB) PutAppCostStatus(ctx context.Context, userID uuid.UUID, ids []uuid.UUID, from []string, status string) ([]uuid.UUID, error) {
+	changed := make([]uuid.UUID, 0, len(ids))
+	err := d.NewRaw("SELECT cost_id FROM claimius.update_app_cost_status(?, ?, ?, ?)", userID, pgdialect.Array(ids), pgdialect.Array(from), status).Scan(ctx, &changed)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	return changed, nil
 }
 
 func costError(format string, args ...any) error {

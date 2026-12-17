@@ -3,7 +3,7 @@ gate: samna-developer
 layout: doc
 title: Cost
 description: The cost ledger every app reports to the prophet, app_cost, the three ways a row is reported, the schema that checks its evidence and says how it accumulates, who writes it, how it travels over the sync and how it is read back in buckets.
-tags: app_cost, get_app_cost, cost, pricing, ledger, module, kind, usage, fee, period, credit, ref, supersedes, schema, x-samna, accumulate, proration, group key, GetAppCost, PutAppCost, AppCostInput
+tags: app_cost, get_app_cost, cost, pricing, ledger, module, kind, usage, fee, period, credit, ref, supersedes, schema, x-samna, accumulate, proration, group key, GetAppCost, GetAppCostRows, PutAppCostStatus, get_app_cost_rows, update_app_cost_status, PutAppCost, AppCostInput
 lastUpdated: true
 ---
 
@@ -63,6 +63,10 @@ A built in module the prophet hosts, such as uptime or the subscription and news
 A reader with READ on the app reads its cost. On the prophet `get_app_cost` takes the app and checks one `get_access(p_user_id, p_app_id, 'claimius.samna_app', 4)` on the app row, with no app scoping; READ on the app's organization through an inheriting claim gives it. On a disciple the same function takes no app, since a replica holds one, and checks READ on the organization owning the rows, the app's own organization. A reader without it gets no rows, never an error.
 
 The function answers buckets, not rows: one per module, kind, schema `$id`, group key, unit and currency per UTC hour, day or month, each carrying the accumulated quantity and amount, the hours of window it folds and the number of rows it accumulated, so a stream of fine rows is visible as such. A fee and a credit fall whole into the bucket of their `period_start`, as does a row whose window is empty or whose schema prorates by `start`; usage and period rows are prorated by the overlap of their window with the bucket and with the billing window, `from` inclusive and `to` exclusive. The row's schema decides the rest: the method per bucket and group, `sum`, `max`, `last` by `period_start`, or `count` on the quantity with the amount still summed, and the group key, a JSON object of the `group` paths and their values from `detail`, null without one. `module`, `status`, and a subject's `type` and `id` read from `detail.subject` narrow the rows. In Go the same call is `GetAppCost` with an `AppCostQuery` on both roles; the browser reads it through `getAppCost` against whichever route the service exposes on its own `/api`, which is the service's own work.
+
+The prophet also answers the rows themselves. `get_app_cost_rows(user, owner_ids, from?, to?, statuses?)` returns the live `app_cost` rows of every app whose owning organization is one of `owner_ids` or lies below one in the ownership tree, through `get_owner_descendants`, for an owner the reader holds READ on; `period_start` is taken in `[from, to)`, a status list keeps the rows in it, and a row some live row supersedes is left out. In Go it is `shared.GetAppCostRows` with an `AppCostRowsQuery`, on the prophet only.
+
+`update_app_cost_status(user, ids, from_statuses, status)` sets `status` on the live, not superseded rows among `ids` that are in one of `from_statuses` and whose owning organization the reader holds WRITE on, in one statement, and returns the ids it changed; a caller that gets fewer ids than it sent knows a row moved on. In Go it is `(*DB).PutAppCostStatus`, on the prophet only.
 
 ## What the prophet renders
 

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -259,5 +260,138 @@ func TestProphetBaselineRealignsAnAlpha0109CostTable(t *testing.T) {
 	})
 	if !errors.Is(err, errCostRollback) {
 		t.Fatalf("realign: %v", err)
+	}
+}
+
+func TestGetAppCostRowsWalksTheOwnerSubtreeAndPutAppCostStatusMovesOnlyWhatIsAllowed(t *testing.T) {
+	getGrantFixture(t)
+	ctx := context.Background()
+	prophet := psdb.Instance()
+	app := postPeerApp(t, grantUser)
+	elsewhere := postPeerApp(t, grantUser)
+
+	child, grandchild := uuid.New(), uuid.New()
+	for _, org := range []struct{ id, parent uuid.UUID }{{child, app.Org}, {grandchild, child}} {
+		if _, err := prophet.ExecContext(ctx, `
+			INSERT INTO claimius.organization (id, name, type, sa_owner_id, sa_root_id, sa_level, sa_created_by)
+			VALUES (?, 'Cost subtree', 'customer', ?, ?, 1, ?)
+		`, org.id, org.parent, app.Org, grantUser); err != nil {
+			t.Fatalf("organization: %v", err)
+		}
+	}
+
+	var owners uuid.UUID
+	if err := prophet.NewRaw(`
+		SELECT (claimius.insert_claim(p_name => 'Cost owners', p_description => NULL, p_sa_access => 15,
+		        p_sa_owner_id => ?, p_sa_root_id => ?, p_sa_created_by => ?) -> 'claim' ->> 'id')::UUID
+	`, app.Org, app.Org, grantUser).Scan(ctx, &owners); err != nil {
+		t.Fatalf("claim: %v", err)
+	}
+	if _, err := prophet.ExecContext(ctx, `
+		SELECT claimius.insert_claim_object(p_claim_id => ?, p_sa_owner_id => ?, p_sa_root_id => ?,
+		       p_sa_created_by => ?, p_object_id => ?, p_object_type => 'claimius.organization', p_inherits => TRUE)
+	`, owners, app.Org, app.Org, grantUser, app.Org); err != nil {
+		t.Fatalf("bind: %v", err)
+	}
+	reader, outsider := uuid.New(), uuid.New()
+	var grant uuid.UUID
+	if err := prophet.NewRaw(`
+		SELECT (claimius.insert_user_claim(p_claim_id => ?, p_user_id => ?, p_sa_owner_id => ?, p_sa_created_by => ?)
+		        -> 'user_claim' ->> 'id')::UUID
+		FROM claimius.upsert_app_user(p_user_id => ?, p_app_id => ?, p_first_name => 'Reader')
+	`, owners, reader, app.Org, grantUser, reader, app.ID).Scan(ctx, &grant); err != nil {
+		t.Fatalf("grant: %v", err)
+	}
+	if _, err := prophet.ExecContext(ctx, `SELECT claimius.upsert_app_user(p_user_id => ?, p_app_id => ?, p_first_name => 'Outsider')`, outsider, app.ID); err != nil {
+		t.Fatalf("outsider: %v", err)
+	}
+
+	cost := func(appID, owner uuid.UUID, ref, start, status string) uuid.UUID {
+		t.Helper()
+		var id uuid.UUID
+		if err := prophet.NewRaw(`
+			INSERT INTO claimius.app_cost (app_id, module, kind, period_start, period_end, quantity, unit, amount, currency, ref, status, sa_owner_id, sa_created_by)
+			VALUES (?, 'gotest', 'usage', ?::TIMESTAMPTZ, ?::TIMESTAMPTZ + interval '1 hour', 1, 'request', 2, 'NOK', ?, ?, ?, ?)
+			RETURNING id
+		`, appID, start, start, ref, status, owner, grant).Scan(ctx, &id); err != nil {
+			t.Fatalf("cost %s: %v", ref, err)
+		}
+		return id
+	}
+	atRoot := cost(app.ID, app.Org, "root", "2026-10-30T09:00:00Z", "settled")
+	atChild := cost(app.ID, child, "child", "2026-10-30T10:00:00Z", "estimated")
+	atGrandchild := cost(app.ID, grandchild, "grandchild", "2026-10-30T11:00:00Z", "settled")
+	late := cost(app.ID, app.Org, "late", "2026-11-01T00:00:00Z", "settled")
+	foreign := cost(elsewhere.ID, elsewhere.Org, "foreign", "2026-10-30T09:00:00Z", "settled")
+	replaced := cost(app.ID, app.Org, "replaced", "2026-10-30T12:00:00Z", "settled")
+	fix := cost(app.ID, app.Org, "replaced-fix", "2026-10-30T12:00:00Z", "settled")
+	if _, err := prophet.ExecContext(ctx, `UPDATE claimius.app_cost SET supersedes_id = ? WHERE id = ?`, replaced, fix); err != nil {
+		t.Fatalf("supersede: %v", err)
+	}
+
+	ids := func(rows []shared.AppCostRow) []uuid.UUID {
+		out := make([]uuid.UUID, 0, len(rows))
+		for _, row := range rows {
+			out = append(out, row.ID)
+		}
+		return out
+	}
+	equal := func(got, want []uuid.UUID) bool {
+		if len(got) != len(want) {
+			return false
+		}
+		for i := range got {
+			if got[i] != want[i] {
+				return false
+			}
+		}
+		return true
+	}
+
+	window := shared.AppCostRowsQuery{OwnerIDs: []uuid.UUID{app.Org}, From: *costAt(t, "2026-10-01T00:00:00Z"), To: *costAt(t, "2026-11-01T00:00:00Z")}
+	rows, err := shared.GetAppCostRows(ctx, prophet, reader, window)
+	if err != nil || !equal(ids(rows), []uuid.UUID{atRoot, atChild, atGrandchild, fix}) {
+		t.Fatalf("the owner's subtree in [from, to) without the superseded row and without another app's, got %v %v", ids(rows), err)
+	}
+	first := rows[0]
+	if first.AppID != app.ID || first.Module != "gotest" || first.Kind != "usage" || first.Quantity != 1 || first.Unit != "request" || first.UnitPrice != nil || first.Amount != 2 ||
+		first.Currency != "NOK" || first.Status != "settled" || first.OwnerID != app.Org || !first.PeriodEnd.Equal(first.PeriodStart.Add(time.Hour)) || string(first.Detail) != `{}` {
+		t.Fatalf("a row carries its columns, got %+v", first)
+	}
+	if rows, err = shared.GetAppCostRows(ctx, prophet, reader, shared.AppCostRowsQuery{OwnerIDs: []uuid.UUID{child}, Statuses: []string{"estimated", "invoiced"}}); err != nil || !equal(ids(rows), []uuid.UUID{atChild}) {
+		t.Fatalf("a child owner with a status filter, got %v %v", ids(rows), err)
+	}
+	if rows, err = shared.GetAppCostRows(ctx, prophet, reader, shared.AppCostRowsQuery{OwnerIDs: []uuid.UUID{app.Org}, From: *costAt(t, "2026-11-01T00:00:00Z")}); err != nil || !equal(ids(rows), []uuid.UUID{late}) {
+		t.Fatalf("an open ended window, got %v %v", ids(rows), err)
+	}
+	if rows, err = shared.GetAppCostRows(ctx, prophet, outsider, window); err != nil || len(rows) != 0 {
+		t.Fatalf("a reader without read on the owner gets no rows, got %v %v", ids(rows), err)
+	}
+	if rows, err = shared.GetAppCostRows(ctx, prophet, reader, shared.AppCostRowsQuery{OwnerIDs: []uuid.UUID{elsewhere.Org}}); err != nil || len(rows) != 0 {
+		t.Fatalf("an owner the reader cannot read gives no rows, got %v %v", ids(rows), err)
+	}
+
+	moved, err := prophet.PutAppCostStatus(ctx, reader, []uuid.UUID{atRoot, atChild, atGrandchild, replaced, foreign, uuid.New()}, []string{"settled", "estimated"}, "invoiced")
+	if err != nil || len(moved) != 3 || !slices.Contains(moved, atRoot) || !slices.Contains(moved, atChild) || !slices.Contains(moved, atGrandchild) {
+		t.Fatalf("it moves the rows it may, not the superseded, the foreign or the unknown, got %v %v", moved, err)
+	}
+	var status string
+	if err := prophet.NewRaw(`SELECT status FROM claimius.app_cost WHERE id = ?`, foreign).Scan(ctx, &status); err != nil || status != "settled" {
+		t.Fatalf("a row the user cannot write stays, got %s %v", status, err)
+	}
+	if moved, err = prophet.PutAppCostStatus(ctx, reader, []uuid.UUID{atRoot, late}, []string{"settled", "estimated"}, "invoiced"); err != nil || !equal(moved, []uuid.UUID{late}) {
+		t.Fatalf("a row already invoiced is not returned, so the caller sees it moved on, got %v %v", moved, err)
+	}
+	if moved, err = prophet.PutAppCostStatus(ctx, outsider, []uuid.UUID{fix}, []string{"settled"}, "invoiced"); err != nil || len(moved) != 0 {
+		t.Fatalf("a user without write moves nothing, got %v %v", moved, err)
+	}
+	if moved, err = prophet.PutAppCostStatus(ctx, reader, []uuid.UUID{atRoot, atChild}, []string{"invoiced"}, "settled"); err != nil || len(moved) != 2 {
+		t.Fatalf("invoiced rows go back to settled, got %v %v", moved, err)
+	}
+	if _, err = prophet.PutAppCostStatus(ctx, reader, []uuid.UUID{atRoot}, []string{"settled"}, "paid"); err == nil {
+		t.Fatal("a status outside estimated, settled and invoiced is refused")
+	}
+	if rows, err = shared.GetAppCostRows(ctx, prophet, reader, shared.AppCostRowsQuery{OwnerIDs: []uuid.UUID{app.Org}, Statuses: []string{"invoiced"}}); err != nil || !equal(ids(rows), []uuid.UUID{atGrandchild, late}) {
+		t.Fatalf("the invoiced filter reads what moved, got %v %v", ids(rows), err)
 	}
 }
