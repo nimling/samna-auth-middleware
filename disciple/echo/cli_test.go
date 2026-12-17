@@ -97,7 +97,7 @@ func TestGetLoginSendsTheClisChallengeAndKeepsNoVerifier(t *testing.T) {
 	if c := getResponseCookie(rec, client.PKCEVerifierCookie); c != nil && c.Value != "" {
 		t.Errorf("verifier cookie = %q, want none: only the cli holds the verifier", c.Value)
 	}
-	if c := getResponseCookie(rec, client.CliTargetCookie); c == nil || c.Value != "http://127.0.0.1:53682/callback?state=abcdefghijklmnop" {
+	if c := getResponseCookie(rec, client.CliTargetCookie); c == nil || c.Value != cliChallenge+".http://127.0.0.1:53682/callback?state=abcdefghijklmnop" {
 		t.Errorf("cli target cookie = %v, want the loopback with the cli state", c)
 	}
 }
@@ -116,7 +116,7 @@ func TestGetLoginRefusesANonLoopbackRedirect(t *testing.T) {
 func TestGetLoginWithoutCliClearsAStaleCliTarget(t *testing.T) {
 	(&fakeProphet{status: http.StatusOK}).serve(t)
 
-	rec := callCli(t, http.MethodGet, "/api/auth/login", nil, []*http.Cookie{{Name: client.CliTargetCookie, Value: "paste"}}, saecho.GetLogin)
+	rec := callCli(t, http.MethodGet, "/api/auth/login", nil, []*http.Cookie{{Name: client.CliTargetCookie, Value: cliChallenge + ".paste"}}, saecho.GetLogin)
 
 	if c := getResponseCookie(rec, client.CliTargetCookie); c == nil || c.MaxAge >= 0 {
 		t.Errorf("cli target cookie = %v, want it cleared so a browser login is never handed to a cli", c)
@@ -130,7 +130,7 @@ func TestGetCallbackHandsTheCodeToTheLoopbackWithoutExchanging(t *testing.T) {
 	prophet := &fakeProphet{status: http.StatusOK, body: `{}`}
 	prophet.serve(t)
 
-	cookies := []*http.Cookie{{Name: client.OAuthStateCookie, Value: "st1"}, {Name: client.CliTargetCookie, Value: "http://127.0.0.1:53682/callback?state=abcdefghijklmnop"}}
+	cookies := []*http.Cookie{{Name: client.OAuthStateCookie, Value: "st1"}, {Name: client.CliTargetCookie, Value: cliChallenge + ".http://127.0.0.1:53682/callback?state=abcdefghijklmnop"}}
 	rec := callCli(t, http.MethodGet, "/api/auth/callback?code=thecode&state=st1", nil, cookies, saecho.GetCallback)
 
 	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "http://127.0.0.1:53682/callback?code=thecode&state=abcdefghijklmnop" {
@@ -147,7 +147,7 @@ func TestGetCallbackHandsTheCodeToTheLoopbackWithoutExchanging(t *testing.T) {
 func TestGetCallbackShowsTheCodeToPasteWhenTheCliHasNoLoopback(t *testing.T) {
 	(&fakeProphet{status: http.StatusOK, body: `{}`}).serve(t)
 
-	cookies := []*http.Cookie{{Name: client.OAuthStateCookie, Value: "st1"}, {Name: client.CliTargetCookie, Value: "paste"}}
+	cookies := []*http.Cookie{{Name: client.OAuthStateCookie, Value: "st1"}, {Name: client.CliTargetCookie, Value: cliChallenge + ".paste"}}
 	rec := callCli(t, http.MethodGet, "/api/auth/callback?code=thecode&state=st1", nil, cookies, saecho.GetCallback)
 
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "thecode") {
@@ -167,7 +167,7 @@ func getCliPageProphet(assetID string, updatedAt string, page string) *fakeProph
 
 func callCliPaste(t *testing.T) *httptest.ResponseRecorder {
 	t.Helper()
-	cookies := []*http.Cookie{{Name: client.OAuthStateCookie, Value: "st1"}, {Name: client.CliTargetCookie, Value: "paste"}}
+	cookies := []*http.Cookie{{Name: client.OAuthStateCookie, Value: "st1"}, {Name: client.CliTargetCookie, Value: cliChallenge + ".paste"}}
 	return callCli(t, http.MethodGet, "/api/auth/callback?code=thecode&state=st1", nil, cookies, saecho.GetCallback)
 }
 
@@ -231,7 +231,7 @@ func TestGetCallbackShowsTheEmbeddedCliPageWhenTheStoredOneIsBad(t *testing.T) {
 func TestGetCallbackRefusesACliLoginWithAForeignState(t *testing.T) {
 	(&fakeProphet{status: http.StatusOK, body: `{}`}).serve(t)
 
-	cookies := []*http.Cookie{{Name: client.OAuthStateCookie, Value: "st1"}, {Name: client.CliTargetCookie, Value: "paste"}}
+	cookies := []*http.Cookie{{Name: client.OAuthStateCookie, Value: "st1"}, {Name: client.CliTargetCookie, Value: cliChallenge + ".paste"}}
 	rec := callCli(t, http.MethodGet, "/api/auth/callback?code=thecode&state=other", nil, cookies, saecho.GetCallback)
 
 	if rec.Code != http.StatusTemporaryRedirect || strings.Contains(rec.Body.String(), "thecode") {
@@ -316,5 +316,74 @@ func TestPostCliTokenHidesTheServicesOwnClientFailure(t *testing.T) {
 
 	if rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), `"error":"server_error"`) {
 		t.Errorf("status = %d body = %s, want 502 server_error: the service's own secret is not the cli's fault", rec.Code, rec.Body.String())
+	}
+}
+
+func getFailedCliCallback(t *testing.T, target string) *httptest.ResponseRecorder {
+	t.Helper()
+	(&fakeProphet{status: http.StatusOK, body: `{}`}).serve(t)
+	cookies := []*http.Cookie{{Name: client.OAuthStateCookie, Value: "st1"}, {Name: client.CliTargetCookie, Value: cliChallenge + "." + target}}
+	return callCli(t, http.MethodGet, "/api/auth/callback?code=thecode&state=other", nil, cookies, saecho.GetCallback)
+}
+
+func TestGetCallbackRetriesALoopbackCliLoginWithTheCliParameters(t *testing.T) {
+	rec := getFailedCliCallback(t, "http://127.0.0.1:53682/callback?state=abcdefghijklmnop")
+
+	location, err := url.Parse(rec.Header().Get("Location"))
+	if err != nil || rec.Code != http.StatusTemporaryRedirect {
+		t.Fatalf("status = %d location = %q", rec.Code, rec.Header().Get("Location"))
+	}
+	q := location.Query()
+	if q.Get("cli_challenge") != cliChallenge || q.Get("cli_redirect") != "http://127.0.0.1:53682/callback" || q.Get("cli_state") != "abcdefghijklmnop" {
+		t.Errorf("retry query = %v, want the cli's challenge, redirect and state", q)
+	}
+	if c := getResponseCookie(rec, client.CliTargetCookie); c == nil || c.MaxAge >= 0 {
+		t.Errorf("cli target cookie = %v, want it cleared for the retry to set afresh", c)
+	}
+}
+
+func TestGetCallbackRetriesAPasteCliLoginWithTheChallengeOnly(t *testing.T) {
+	rec := getFailedCliCallback(t, "paste")
+
+	location, err := url.Parse(rec.Header().Get("Location"))
+	if err != nil || rec.Code != http.StatusTemporaryRedirect {
+		t.Fatalf("status = %d location = %q", rec.Code, rec.Header().Get("Location"))
+	}
+	q := location.Query()
+	if q.Get("cli_challenge") != cliChallenge || q.Has("cli_redirect") || q.Has("cli_state") {
+		t.Errorf("retry query = %v, want the challenge alone", q)
+	}
+}
+
+func TestGetCallbackRetriesABrowserLoginWithoutCliParameters(t *testing.T) {
+	(&fakeProphet{status: http.StatusOK, body: `{}`}).serve(t)
+	cookies := []*http.Cookie{{Name: client.OAuthStateCookie, Value: "st1"}, {Name: client.PKCEVerifierCookie, Value: "ver1"}}
+	rec := callCli(t, http.MethodGet, "/api/auth/callback?code=thecode&state=other", nil, cookies, saecho.GetCallback)
+
+	location, err := url.Parse(rec.Header().Get("Location"))
+	if err != nil || rec.Code != http.StatusTemporaryRedirect {
+		t.Fatalf("status = %d location = %q", rec.Code, rec.Header().Get("Location"))
+	}
+	for _, key := range []string{"cli_challenge", "cli_redirect", "cli_state"} {
+		if location.Query().Has(key) {
+			t.Errorf("retry query = %v, want no %s on a browser login", location.Query(), key)
+		}
+	}
+}
+
+func TestGetLoginAfterAFailedCliCallbackEndsAtTheLoopbackLikeTheFirst(t *testing.T) {
+	rec := getFailedCliCallback(t, "http://127.0.0.1:53682/callback?state=abcdefghijklmnop")
+	retry := rec.Header().Get("Location")
+	login := callCli(t, http.MethodGet, retry, nil, nil, saecho.GetLogin)
+
+	location, err := url.Parse(login.Header().Get("Location"))
+	if err != nil || login.Code != http.StatusTemporaryRedirect {
+		t.Fatalf("status = %d location = %q", login.Code, login.Header().Get("Location"))
+	}
+	if location.Query().Get("code_challenge") != cliChallenge {
+		t.Errorf("code_challenge = %q, want the cli's own", location.Query().Get("code_challenge"))
+	}
+	if c := getResponseCookie(login, client.CliTargetCookie); c == nil || c.Value != cliChallenge+".http://127.0.0.1:53682/callback?state=abcdefghijklmnop" {
+		t.Errorf("cli target cookie = %v, want the loopback with the cli state", c)
 	}
 }

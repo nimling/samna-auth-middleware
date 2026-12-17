@@ -6,7 +6,10 @@ use http::header::{CONTENT_SECURITY_POLICY, CONTENT_TYPE, REFERRER_POLICY, SET_C
 use http::{HeaderMap, HeaderValue, StatusCode};
 use url::Url;
 
-use super::cli::{CLI_TARGET_REFUSAL, get_cli_target, get_stored_page_source, respond_cli_code};
+use super::cli::{
+    CLI_COOKIE_SEPARATOR, CLI_TARGET_REFUSAL, get_cli_cookie_target, get_cli_retry_params,
+    get_cli_target, get_stored_page_source, respond_cli_code,
+};
 use super::respond::{get_request_id, redirect, respond_error, set_no_store};
 use crate::client::{self, auth::AuthError};
 use crate::shared::db::get_initiate_app;
@@ -132,7 +135,7 @@ pub async fn get_login(app: Option<Path<String>>, req: Request) -> Response {
         ) {
             Some(target) => {
                 challenge = cli_challenge.clone();
-                cli_target = target;
+                cli_target = format!("{cli_challenge}{CLI_COOKIE_SEPARATOR}{target}");
             }
             None => return respond_error(request_id, StatusCode::BAD_REQUEST, CLI_TARGET_REFUSAL),
         }
@@ -277,7 +280,7 @@ pub async fn get_callback(req: Request) -> Response {
         clear_cookie(&mut cookies, scope.as_ref(), client::OAUTH_STATE_COOKIE);
         clear_cookie(&mut cookies, scope.as_ref(), client::LOGIN_NEXT_COOKIE);
         return with_cookies(
-            respond_cli_code(request_id, &cli_target, &code).await,
+            respond_cli_code(request_id, get_cli_cookie_target(&cli_target), &code).await,
             cookies,
         );
     }
@@ -401,6 +404,9 @@ async fn respond_login_error(
     cause: &str,
 ) -> Response {
     tracing::warn!("GetCallback {code}: {description}: {cause}");
+    let cli_params = cookie_value(headers, client::CLI_TARGET_COOKIE)
+        .map(|v| get_cli_retry_params(&v))
+        .unwrap_or_default();
     let mut cookies = HeaderMap::new();
     for name in [
         client::PKCE_VERIFIER_COOKIE,
@@ -468,6 +474,9 @@ async fn respond_login_error(
     q.append_pair("error_description", description);
     if !next.is_empty() {
         q.append_pair("next", next);
+    }
+    for (key, value) in &cli_params {
+        q.append_pair(key, value);
     }
     let mut response = redirect(
         StatusCode::TEMPORARY_REDIRECT,

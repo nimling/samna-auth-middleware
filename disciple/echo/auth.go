@@ -91,7 +91,7 @@ func GetLogin(ctx *echo.Context) error {
 			return respondError(ctx, http.StatusBadRequest, cliTargetRefusal)
 		}
 		challenge = cliChallenge
-		cliTarget = target
+		cliTarget = cliChallenge + cliCookieSeparator + target
 	}
 
 	redirectURI := utils.Cfg().RedirectURI
@@ -175,7 +175,7 @@ func GetCallback(ctx *echo.Context) error {
 		utils.ClearCookie(ctx, client.CliTargetCookie)
 		utils.ClearCookie(ctx, client.OAuthStateCookie)
 		utils.ClearCookie(ctx, client.LoginNextCookie)
-		return respondCliCode(ctx, cliCookie.Value, code)
+		return respondCliCode(ctx, getCliCookieTarget(cliCookie.Value), code)
 	}
 
 	verifierCookie, verifierErr := ctx.Cookie(client.PKCEVerifierCookie)
@@ -228,6 +228,10 @@ func GetCallback(ctx *echo.Context) error {
 
 func respondLoginError(ctx *echo.Context, authPath string, next string, code string, description string, cause error) error {
 	ctx.Logger().Warn(fmt.Sprintf("GetCallback %s: %s: %v", code, description, cause))
+	cliParams := url.Values{}
+	if cookie, err := ctx.Cookie(client.CliTargetCookie); err == nil {
+		cliParams = getCliRetryParams(cookie.Value)
+	}
 	for _, name := range []string{client.PKCEVerifierCookie, client.OAuthStateCookie, client.CliTargetCookie, client.LoginNextCookie, "sauth_csrf_token", "sauth_refresh_token", "sauth_access_token"} {
 		utils.ClearCookie(ctx, name)
 	}
@@ -260,6 +264,9 @@ func respondLoginError(ctx *echo.Context, authPath string, next string, code str
 	params.Set("error_description", description)
 	if next != "" {
 		params.Set("next", next)
+	}
+	for key := range cliParams {
+		params.Set(key, cliParams.Get(key))
 	}
 	return Redirect(ctx, http.StatusTemporaryRedirect, authPath+"login?"+params.Encode())
 }

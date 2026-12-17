@@ -20,6 +20,8 @@ fn env_lock() -> std::sync::MutexGuard<'static, ()> {
 }
 
 const CLI_CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+const CLI_LOOPBACK_COOKIE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM.http://127.0.0.1:53682/callback?state=abcdefghijklmnop";
+const CLI_PASTE_COOKIE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM.paste";
 
 #[derive(Default)]
 struct FakeProphet {
@@ -203,7 +205,9 @@ async fn get_login_sends_the_clis_challenge_and_keeps_no_verifier() {
     );
     assert_eq!(
         cookie(&headers, client::CLI_TARGET_COOKIE).map(|(v, _)| v),
-        Some("http://127.0.0.1:53682/callback?state=abcdefghijklmnop".to_string())
+        Some(format!(
+            "{CLI_CHALLENGE}.http://127.0.0.1:53682/callback?state=abcdefghijklmnop"
+        ))
     );
 }
 
@@ -231,7 +235,7 @@ async fn get_login_without_cli_clears_a_stale_cli_target() {
         "GET",
         "/api/auth/login",
         None,
-        &[(client::CLI_TARGET_COOKIE, "paste")],
+        &[(client::CLI_TARGET_COOKIE, CLI_PASTE_COOKIE)],
     )
     .await;
     let (_, max_age) =
@@ -252,10 +256,7 @@ async fn get_callback_hands_the_code_to_the_loopback_without_exchanging() {
     let prophet = serve_prophet(StatusCode::OK, "{}", &[]).await;
     let cookies = [
         (client::OAUTH_STATE_COOKIE, "st1"),
-        (
-            client::CLI_TARGET_COOKIE,
-            "http://127.0.0.1:53682/callback?state=abcdefghijklmnop",
-        ),
+        (client::CLI_TARGET_COOKIE, CLI_LOOPBACK_COOKIE),
     ];
     let (status, headers, _) = call(
         "GET",
@@ -289,7 +290,7 @@ async fn get_callback_shows_the_code_to_paste_when_the_cli_has_no_loopback() {
         None,
         &[
             (client::OAUTH_STATE_COOKIE, "st1"),
-            (client::CLI_TARGET_COOKIE, "paste"),
+            (client::CLI_TARGET_COOKIE, CLI_PASTE_COOKIE),
         ],
     )
     .await;
@@ -309,7 +310,7 @@ async fn get_callback_shows_the_code_to_paste_when_the_cli_has_no_loopback() {
 
 const CLI_PASTE_COOKIES: [(&str, &str); 2] = [
     (client::OAUTH_STATE_COOKIE, "st1"),
-    (client::CLI_TARGET_COOKIE, "paste"),
+    (client::CLI_TARGET_COOKIE, CLI_PASTE_COOKIE),
 ];
 
 #[tokio::test]
@@ -536,7 +537,7 @@ async fn get_callback_refuses_a_cli_login_with_a_foreign_state() {
         None,
         &[
             (client::OAUTH_STATE_COOKIE, "st1"),
-            (client::CLI_TARGET_COOKIE, "paste"),
+            (client::CLI_TARGET_COOKIE, CLI_PASTE_COOKIE),
         ],
     )
     .await;
@@ -690,5 +691,89 @@ async fn post_cli_token_hides_the_services_own_client_failure() {
     assert!(
         status == StatusCode::BAD_GATEWAY && body.contains(r#""error":"server_error""#),
         "status {status} body {body}: the service's own secret is not the cli's fault"
+    );
+}
+
+fn location_query(headers: &http::HeaderMap) -> HashMap<String, String> {
+    Url::parse(&format!("http://svc.example{}", location(headers)))
+        .expect("location")
+        .query_pairs()
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect()
+}
+
+#[tokio::test]
+async fn get_callback_retries_a_loopback_cli_login_with_the_cli_parameters() {
+    let _env = env_lock();
+    serve_prophet(StatusCode::OK, "{}", &[]).await;
+    let (status, headers, _) = call(
+        "GET",
+        "/api/auth/callback?code=thecode&state=other",
+        None,
+        &[
+            (client::OAUTH_STATE_COOKIE, "st1"),
+            (client::CLI_TARGET_COOKIE, CLI_LOOPBACK_COOKIE),
+        ],
+    )
+    .await;
+    assert_eq!(status, StatusCode::TEMPORARY_REDIRECT);
+    let query = location_query(&headers);
+    assert_eq!(
+        query.get("cli_challenge").map(String::as_str),
+        Some(CLI_CHALLENGE)
+    );
+    assert_eq!(
+        query.get("cli_redirect").map(String::as_str),
+        Some("http://127.0.0.1:53682/callback")
+    );
+    assert_eq!(
+        query.get("cli_state").map(String::as_str),
+        Some("abcdefghijklmnop")
+    );
+}
+
+#[tokio::test]
+async fn get_callback_retries_a_paste_cli_login_with_the_challenge_only() {
+    let _env = env_lock();
+    serve_prophet(StatusCode::OK, "{}", &[]).await;
+    let (status, headers, _) = call(
+        "GET",
+        "/api/auth/callback?code=thecode&state=other",
+        None,
+        &[
+            (client::OAUTH_STATE_COOKIE, "st1"),
+            (client::CLI_TARGET_COOKIE, CLI_PASTE_COOKIE),
+        ],
+    )
+    .await;
+    assert_eq!(status, StatusCode::TEMPORARY_REDIRECT);
+    let query = location_query(&headers);
+    assert_eq!(
+        query.get("cli_challenge").map(String::as_str),
+        Some(CLI_CHALLENGE)
+    );
+    assert!(!query.contains_key("cli_redirect") && !query.contains_key("cli_state"));
+}
+
+#[tokio::test]
+async fn get_callback_retries_a_browser_login_without_cli_parameters() {
+    let _env = env_lock();
+    serve_prophet(StatusCode::OK, "{}", &[]).await;
+    let (status, headers, _) = call(
+        "GET",
+        "/api/auth/callback?code=thecode&state=other",
+        None,
+        &[
+            (client::OAUTH_STATE_COOKIE, "st1"),
+            (client::PKCE_VERIFIER_COOKIE, "ver1"),
+        ],
+    )
+    .await;
+    assert_eq!(status, StatusCode::TEMPORARY_REDIRECT);
+    let query = location_query(&headers);
+    assert!(
+        !query.contains_key("cli_challenge")
+            && !query.contains_key("cli_redirect")
+            && !query.contains_key("cli_state")
     );
 }

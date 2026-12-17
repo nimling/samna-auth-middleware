@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -24,6 +25,7 @@ const (
 	CliTokenPath        = "/api/auth/cli/token"
 	CliRevokePath       = "/api/auth/cli/revoke"
 	cliTargetPaste      = "paste"
+	cliCookieSeparator  = "."
 	cliGrantAuthCode    = "authorization_code"
 	cliGrantRefresh     = "refresh_token"
 	cliDebugRefusal     = "this server runs in debug mode and authenticates every request as the debug user, so there is no cli to sign in"
@@ -273,4 +275,31 @@ func getPageHTML(ctx *echo.Context, assetType string, builtin *template.Template
 	}
 	err := builtin.Execute(&page, data)
 	return page.Bytes(), err
+}
+
+func getCliCookieTarget(value string) string {
+	_, target, _ := strings.Cut(value, cliCookieSeparator)
+	return target
+}
+
+func getCliRetryParams(value string) url.Values {
+	params := url.Values{}
+	challenge, target, ok := strings.Cut(value, cliCookieSeparator)
+	if !ok || !cliChallengePattern.MatchString(challenge) {
+		return params
+	}
+	params.Set("cli_challenge", challenge)
+	if target == cliTargetPaste {
+		return params
+	}
+	loopback, ok := getCliLoopback(target)
+	if !ok {
+		return url.Values{}
+	}
+	q := loopback.Query()
+	params.Set("cli_state", q.Get("state"))
+	q.Del("state")
+	loopback.RawQuery = q.Encode()
+	params.Set("cli_redirect", loopback.String())
+	return params
 }

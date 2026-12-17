@@ -21,6 +21,7 @@ use crate::utils::{DebugMode, cfg, get_debug_mode};
 pub const CLI_TOKEN_PATH: &str = "/api/auth/cli/token";
 pub const CLI_REVOKE_PATH: &str = "/api/auth/cli/revoke";
 const CLI_TARGET_PASTE: &str = "paste";
+pub const CLI_COOKIE_SEPARATOR: char = '.';
 const CLI_GRANT_AUTH_CODE: &str = "authorization_code";
 const CLI_GRANT_REFRESH: &str = "refresh_token";
 const CLI_DEBUG_REFUSAL: &str = "this server runs in debug mode and authenticates every request as the debug user, so there is no cli to sign in";
@@ -197,6 +198,47 @@ pub fn get_cli_target(challenge: &str, redirect: &str, state: &str) -> Option<St
     let mut target = get_cli_loopback(redirect)?;
     target.query_pairs_mut().append_pair("state", state);
     Some(target.to_string())
+}
+
+pub fn get_cli_cookie_target(value: &str) -> &str {
+    value
+        .split_once(CLI_COOKIE_SEPARATOR)
+        .map_or("", |(_, target)| target)
+}
+
+pub fn get_cli_retry_params(value: &str) -> Vec<(String, String)> {
+    let Some((challenge, target)) = value.split_once(CLI_COOKIE_SEPARATOR) else {
+        return Vec::new();
+    };
+    if !CLI_CHALLENGE_PATTERN.is_match(challenge) {
+        return Vec::new();
+    }
+    let mut params = vec![("cli_challenge".to_string(), challenge.to_string())];
+    if target == CLI_TARGET_PASTE {
+        return params;
+    }
+    let Some(mut loopback) = get_cli_loopback(target) else {
+        return Vec::new();
+    };
+    let mut state = String::new();
+    let kept: Vec<(String, String)> = loopback
+        .query_pairs()
+        .filter_map(|(k, v)| {
+            if k == "state" {
+                state = v.into_owned();
+                None
+            } else {
+                Some((k.into_owned(), v.into_owned()))
+            }
+        })
+        .collect();
+    loopback.set_query(None);
+    if !kept.is_empty() {
+        loopback.query_pairs_mut().extend_pairs(kept);
+    }
+    params.push(("cli_redirect".to_string(), loopback.to_string()));
+    params.push(("cli_state".to_string(), state));
+    params
 }
 
 pub fn get_cli_loopback(redirect: &str) -> Option<Url> {
