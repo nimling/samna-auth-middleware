@@ -1,10 +1,10 @@
 ---
 name: claimius
-description: "Writing or reviewing code in any Samna repo that talks to Claimius, the Postgres claim based access control schema named `claimius` that samna_auth_middleware ships to the prophet samna_auth and to every disciple. Use when SQL or app code reads from or writes to `claimius.*` tables, views or functions; when code touches `sa_owner_id`, `sa_root_id`, `sa_parent_id`, `sa_location_id`, `sa_created_by`, `sa_deleted_at` or `app_id` columns; when a migration registers an application table for access control; when a Go handler checks access through `MutationAccess`, `GetAccess`, `UserAccess`, `RootAccess`, `ScopeAccess` or `sdb.ObjectWhere`, or writes claims, grants and bindings through the builder; when code creates claims, user_claims, claim_objects, apps, organizations, locations, guests, secrets or asset links; when a change touches the prophet/disciple architecture, the sync, `replay_mode`, denies, levels or the access mask; any time the schema name `claimius` appears in code, migrations or comments. Holds the function surface of both role sets, the Go access calls and the SQL patterns, and stops the changes that have historically broken this codebase. Not for running a migration, which is the smig skill, not for creating apps, clients and grants on a live prophet, which is the apps skill with sauth, and not for releasing the schema, which is the middleware deploy skill."
+description: "Writing or reviewing code in any Samna repo that talks to Claimius, the Postgres claim based access control schema named `claimius` that samna_auth_middleware ships to the prophet samna_auth and to every disciple. Use when SQL or app code reads from or writes to `claimius.*` tables, views or functions; when code touches `sa_owner_id`, `sa_root_id`, `sa_parent_id`, `sa_location_id`, `sa_created_by`, `sa_deleted_at` or `app_id` columns; when a migration registers an application table for access control; when a Go handler checks access through `MutationAccess`, `GetAccess`, `UserAccess`, `RootAccess`, `ScopeAccess` or `sdb.ObjectWhere`, or writes claims, grants and bindings through the builder; when code creates claims, user_claims, claim_objects, apps, organizations, locations, guests, secrets or asset links; when a change touches the prophet/disciple architecture, the sync, `replay_mode`, denies, levels or the access mask; any time the schema name `claimius` appears in code, migrations or comments. Holds the function surface of both role sets, the Go access calls and the SQL patterns, and stops the changes that have historically broken this codebase. Not for running a migration, which is the smig skill, not for creating apps, clients and grants on a live prophet, which is the sauth cli, and not for releasing the schema, which is the middleware deploy skill."
 allowed-tools: Read, Grep, Glob
 ---
 
-How code reads, writes and checks access through `claimius`. Running migrations is the `smig` skill; apps, clients and grants on a live prophet are the `apps` skill; releasing the schema is the middleware `deploy` skill.
+How code reads, writes and checks access through `claimius`. Running migrations is the `smig` skill; apps, clients and grants on a live prophet are the `sauth` cli; releasing the schema is the middleware `deploy` skill.
 
 ## Stop first
 
@@ -16,7 +16,7 @@ Claimius has been broken several times by confident changes that bypassed the ar
 4. Making `sa_owner_id` or `sa_parent_id` nullable for a root. Every parent column is NOT NULL; roots self reference.
 5. Inserting into `claim`, `user_claim` or `claim_object` directly instead of the write functions, or writing at all to `user_object`, `object_info`, `user_users`, `user_users_diff`, `usage_diff`, `inheritance_info`, `table_info`, `sync_event`, `access_diff`, `user_activity` or `claim_graph_cache`.
 6. Changing access by editing `user_object` rows.
-7. Leaving `app_id` out of a filter on a prophet table that carries it, `user_relation`, `user_field`, `object_field`, `user_identity`, `samna_client`, `samna_secret`, `audit`, `code`, `app_cost`, `object_asset`, `notification`, `consent` and the analytics tables, which leaks rows across apps. `samna_user`, `claim`, `user_claim`, `claim_object`, `user_object`, `user_users` and `access_diff` carry none.
+7. Leaving `app_id` out of a filter on a prophet table that carries it, `user_relation`, `user_field`, `object_field`, `user_identity`, `samna_client`, `samna_secret`, `audit`, `code`, `app_cost`, `object_asset`, `notification` and `consent`, which leaks rows across apps. `samna_user`, `claim`, `user_claim`, `claim_object`, `user_object`, `user_users` and `access_diff` carry none.
 8. Using a user identifier for `sa_created_by`, which is a `user_claim.id`.
 9. Hard deleting from a registered table.
 10. Reparenting an organization across roots.
@@ -109,7 +109,7 @@ WHERE id = :recipe_id;
 
 ## App scope
 
-1. Filter on `app_id` where the prophet table carries it: `user_relation`, `user_field`, `object_field`, `user_identity`, `samna_client`, `samna_secret`, `audit`, `code`, `app_cost`, `object_asset`, `notification`, `consent` and the analytics tables. `samna_user`, `claim`, `user_claim`, `claim_object`, `user_object`, `user_users` and `access_diff` carry none: one human is one `user_id` across apps, and a claim belongs to the apps its owning organization is linked to.
+1. Filter on `app_id` where the prophet table carries it: `user_relation`, `user_field`, `object_field`, `user_identity`, `samna_client`, `samna_secret`, `audit`, `code`, `app_cost`, `object_asset`, `notification` and `consent`. `samna_user`, `claim`, `user_claim`, `claim_object`, `user_object`, `user_users` and `access_diff` carry none: one human is one `user_id` across apps, and a claim belongs to the apps its owning organization is linked to.
 2. The prophet routes a claim, a grant and a binding through the owning organization of the claim: `app_object_ids(p_app_id, p_object_type)` lists the organizations and locations linked to an app and `app_has_object(p_app_id, p_object_type, p_object_id)` tests one, so the feed of an app carries the claims whose `sa_owner_id` it links, each grant and binding with its claim written before it, and `get_app_home(p_app_id)` names the prophet deciding the app's writes, NULL when this one is, enforced by the `enforce_app_home` trigger with `P0409`. Link the organization with `upsert_app_object` before granting or binding a claim under it, else no disciple of the app receives the row.
 
 ## Denies, paths and grants
@@ -169,7 +169,7 @@ SELECT claimius.upsert_table_info('public.my_table');
 ## Ask when unsure
 
 1. A table with `sa_parent_id` but no `sa_root_id`: a missing column, or no self reference wanted?
-2. A query on a prophet table that carries `app_id` (`user_relation`, `user_field`, `object_field`, `user_identity`, `samna_client`, `samna_secret`, `audit`, `code`, `app_cost`, `object_asset`, `notification`, `consent`, the analytics tables) without it: should it filter by app? `user_object`, `user_users` and `access_diff` carry none.
+2. A query on a prophet table that carries `app_id` (`user_relation`, `user_field`, `object_field`, `user_identity`, `samna_client`, `samna_secret`, `audit`, `code`, `app_cost`, `object_asset`, `notification`, `consent`) without it: should it filter by app? `user_object`, `user_users` and `access_diff` carry none.
 3. About to call `merge_user`, which hard deletes the source user's rows: confirm.
 4. Prophet side or disciple side? On a disciple only the sync layer writes claimius tables.
 5. A column added to a registered table: rerun `upsert_table_info` after the migration?

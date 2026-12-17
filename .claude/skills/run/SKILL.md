@@ -25,7 +25,7 @@ What this library runs on the local machine. Tests are the `test` skill; a consu
 
 1. `cmd/bff` is the backend for frontend built from `bff/`; its routes and the handoff are `.nimpress/bff.md`. No recipe runs it and no Go code loads `.env`, so export the env first: `set -a; . ./.env; set +a; go run ./cmd/bff`.
 2. Its own keys: `SAUTH_BFF_PORT` (default `4300`), `SAUTH_BFF_BASE_PATH` (default `/api/auth`), `SAUTH_BFF_STATIC_DIR` for a built site, or `SAUTH_BFF_PROXY_TARGET` for a dev server to proxy instead.
-3. The disciple keys `sdb.Init` reads: `SAUTH_ENDPOINT`, `SAUTH_APP_SLUG`, `SAUTH_APP_SECRET`, `SAUTH_REDIRECT_URI` as `<origin><base path>/callback`, the `PG*` of a disciple database, and `SAUTH_CLIENT_ID` with `SAUTH_CLIENT_SECRET` for the subscription forward. The app and its secrets come from the workspace `apps` skill, never a seed.
+3. The disciple keys `sdb.Init` reads: `SAUTH_ENDPOINT`, `SAUTH_APP_SLUG`, `SAUTH_APP_SECRET`, `SAUTH_REDIRECT_URI` as `<origin><base path>/callback`, the `PG*` of a disciple database, and `SAUTH_CLIENT_ID` with `SAUTH_CLIENT_SECRET` for the subscription forward. The app and its secrets come from the `sauth` cli, `sauth app create` and `sauth app secret`, never a seed.
 4. Sign in: open `http://localhost:4300/api/auth/login?next=/`, which runs the login at the prophet `SAUTH_ENDPOINT` names. With `SAUTH_DEBUG_USER_ID` set in `.env` there is no login and `/api/auth/me` answers the debug user.
 5. See it work: `curl -s http://localhost:4300/api/status/health` answers the health check; `/api/auth/me` answers 401 without a session.
 6. `session handoff: SAUTH_ENDPOINT is not a url` and a 502 on `/api/auth/session` mean `SAUTH_ENDPOINT` is empty or not a url.

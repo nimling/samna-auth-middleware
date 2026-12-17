@@ -25,7 +25,7 @@ The release of this repo, in order, stopping on the first failure with the error
 2. A new or changed sentinel error gets a matching named export in `ts/src/`.
 3. A new endpoint, query parameter, header or status the client speaks goes into `ts/src/client.ts`, `ts/src/fetch.ts` or `ts/src/session.ts`.
 4. A contract with a browser side assertion updates `ts/src/<name>.test.ts`.
-5. `ts/src/index.ts` keeps every export, the stream reader from `./stream` included: `.claude/rules/deploy.md` Every change 3.
+5. `ts/src/index.ts` keeps every export, the stream reader from `./stream` included: `.claude/rules/deploy.md` Every change 4.
 6. A Go diff with no browser facing surface makes this step a no op; say so in the commit message.
 
 ## 4. Mirror into `rust/`

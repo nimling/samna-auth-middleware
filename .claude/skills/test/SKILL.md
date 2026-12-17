@@ -5,7 +5,7 @@ argument-hint: [<TestName>|hurl|verify|ts|rust|bench]
 allowed-tools: Bash(just *), Bash(go *), Bash(cd ts *), Bash(pnpm *), Bash(cd rust *), Bash(cargo *), Bash(docker *)
 ---
 
-The tests of this repo through its `justfile`. Starting a host is the `run` skill; releasing is the `deploy` skill. Testing across repos is `../.claude/rules/platform.md` Testing; where tests sit is `.claude/rules/deploy.md` Every change 2.
+The tests of this repo through its `justfile`. Starting a host is the `run` skill; releasing is the `deploy` skill. Testing across repos is `../.claude/rules/platform.md` Testing; where tests sit is `.claude/rules/deploy.md` Every change 3.
 
 ## Go
 
@@ -32,17 +32,17 @@ The tests of this repo through its `justfile`. Starting a host is the `run` skil
 ## Rust
 
 1. `just test-rust` runs `cargo test` in `rust/`, over `rust/tests/*_test.rs` with a fake prophet on a loopback port where a test needs one; `rust/tests/db_test.rs` is `#[ignore]` and runs with `cargo test -- --ignored` against the `PG*` of a `scripts/db.sh disciple` database.
-2. `just fmt-rust` runs `cargo fmt --check`. Misformatted: run `cargo fmt` in `rust/`, confirm `just fmt-rust` passes, and keep the change with the release, `.claude/rules/deploy.md` Releasing 3.
+2. `just fmt-rust` runs `cargo fmt --check`. Misformatted: run `cargo fmt` in `rust/`, confirm `just fmt-rust` passes, and keep the change with the release, the `deploy` skill step 5.
 3. `just build-rust` runs `cargo build --release`.
 4. A route change is also proven on the Rust twin: `cargo build --example disciple` in `rust/`, then the `test-hurl` steps with `rust/target/debug/examples/disciple` in place of the Go binary.
 5. Run them when a change touches `rust/` or mirrors a Go contract into it; all of `just test-rust` and `just fmt-rust` pass before a release.
 
 ## SQL
 
-1. The pgTAP files under `test/sql/<role>/` are the `tests:` of each role's `migrate.yml`. Only `smig test` runs them, and `smig test` is never run (`../.claude/rules/platform.md` Testing 2). A SQL contract is proven by the `dbtest` Go suites and the consumers' tests, `.claude/rules/deploy.md` Every change 4.
+1. The pgTAP files under `test/sql/<role>/` are the `tests:` of each role's `migrate.yml`. Only `smig test` runs them, and `smig test` is never run (`../.claude/rules/platform.md` Testing 2). A SQL contract is proven by the `dbtest` Go suites and the consumers' tests, `.claude/rules/deploy.md` Every change 5.
 2. `just bench` runs `bench/<role>/bench.sql` per role with `claimius.bench` on and prints the measured steps. `bench/` is gitignored, so a role whose `bench.sql` is missing fails that role.
 
 ## Environments
 
 1. Every recipe here is local. `set dotenv-load` exports `.env`, and the database recipes override `PG*` with the containers they build.
-2. A schema or route change is then proven on tst by the consumers' Go and hurl tests once the release is pinned and deployed there, `.claude/rules/deploy.md` Every change 4.
+2. A schema or route change is then proven on tst by the consumers' Go and hurl tests once the release is pinned and deployed there, `.claude/rules/deploy.md` Every change 5.
