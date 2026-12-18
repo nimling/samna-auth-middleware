@@ -41,7 +41,7 @@ export interface NimpressAuthConfig {
   mode?: EdgeMode
 }
 
-function expandAccess(mask: number): number {
+export function expandAccess(mask: number): number {
   let out = mask
   if (out & ACCESS_OWNER) out |= ACCESS_WRITE | ACCESS_READ | ACCESS_EXECUTE
   if (out & ACCESS_WRITE) out |= ACCESS_READ | ACCESS_EXECUTE
