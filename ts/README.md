@@ -34,7 +34,7 @@ These flows hold a confidential secret and must run on a first-party backend.
 
 3. Service to service calls with client credentials, through `createServiceClient`.
 
-4. Local schema sync. The Go middleware's `sync.PullSnapshot` is the only implementation; a browser cannot hold the resulting database.
+4. Local schema sync, in Go and in the Node backend variant behind `@nimling/samna-auth-middleware/server`; a browser cannot hold the resulting database.
 
 ### Service to service
 
@@ -190,6 +190,57 @@ The types `Monitor`, `MonitorCheck`, `MonitorCheckDay`, `MonitorIncident`,
 `MonitorStatus`, `Beat`, `BeatCheck` and `Heartbeat` mirror the Go json. A
 disciple that mounts `saecho.GetUptimeStatus` serves the same shape from its
 own origin, so a page can also read it from there without knowing the prophet.
+
+## Node backend variant
+
+`@nimling/samna-auth-middleware/server` does for a Node service what the Go disciple does: it pulls the app's slice from the prophet's sync feed into the service's own Postgres, runs retention, resolves each request to a user and answers access through the claimius SQL functions. It is a server only export: the entries above load no Postgres client and no Node built in, and nothing in them changes. The tree under `src/server/` mirrors the Go disciple and the Rust crate module for module, and loads in native Node ESM.
+
+1. Install `pg` beside the package. It is an optional peer dependency, the database client the Go side's pgdriver and the Rust side's tokio-postgres map to. `bcryptjs` is the second optional peer, needed only when machine clients authenticate with basic auth.
+
+2. The environment is the one in the repo's `connect.md`: `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER` and `PGPASSWORD` for the service's own database holding its replicated `claimius` schema (`PGSSLMODE` defaults to `verify-full`), `SAUTH_ENDPOINT`, `SAUTH_APP_SLUG` and `SAUTH_APP_SECRET` for the prophet, and optionally `SAUTH_REPLICA_DSN`, `SAUTH_CLIENT_TIMEOUT`, `SAUTH_RETENTION`, `SAUTH_RATE_LIMIT`, `SAUTH_RATE_PERIOD`, `SAUTH_REDIRECT_URI`, `SAUTH_COOKIE_DOMAIN`, `SAUTH_COOKIE_SAMESITE`, `SAUTH_COOKIE_SECURE` and the debug keys `SAUTH_DEBUG_USER_ID` and `SAUTH_DEBUG_CLIENTS`.
+
+3. One `Disciple` holds the pool, the prophet client, the authenticator and the claim writer. `start()` runs the retention loop and the pull loop, each under the advisory lock the Go disciple takes, so one replica of a service leads each. Each page applies in one transaction under `SET LOCAL claimius.replay_mode = 'true'`, retention is `claimius.prune` once an hour, and the loop drains `access_diff` and removes orphan bindings between pulls.
+
+```ts
+import { createServer } from 'node:http'
+import { Disciple, withAuth } from '@nimling/samna-auth-middleware/server'
+import { ACCESS_READ, OBJECT_TYPE_ORGANIZATION } from '@nimling/samna-auth-middleware'
+
+const disciple = await Disciple.create()
+const sync = await disciple.start()
+
+const server = createServer(
+  withAuth(disciple, async (req, res, session) => {
+    const access = await disciple.getAccess(session.userId, orgId, OBJECT_TYPE_ORGANIZATION, ACCESS_READ, session.ctx)
+    res.end(JSON.stringify({ user: session.userId, access: access.access }))
+  })
+)
+
+process.on('SIGTERM', async () => {
+  server.close()
+  await sync.stop()
+  await disciple.close()
+})
+```
+
+4. A request resolves to a user in the order the Go `smw.UserAuthMiddleware` uses: bearer token, session cookie (with the double submit csrf token on a write and the refresh when the access token expired), machine client by basic auth, then the anonymous user under `SAUTH_RATE_LIMIT` per `SAUTH_RATE_PERIOD`. A forwarded `SAuth-User-Token` or `SAuth-User-ID` acts as that user when the client may read the owner organization. A code in `samk`, `SAuth-Code` or the `__Host-sauth_samk` cookie reaches the walk as `claimius.samk` for the statements of that request. A reply is held until the disciple applied the routed write the request made, and the anonymous user's 403 is answered as 401.
+
+5. The core is `disciple.authenticate(request)`, a function from `{ method, url, headers, remoteAddress }` to a user or a refusal, and `disciple.guard(request, { objectId, objectType, requiredAccess })`, which adds the access answer. `withAuth(disciple, handler)` is the adapter for a plain Node `http` server and `connectMiddleware(disciple)` the one for Express, Connect and Vite middleware; both put the session on the request, read it back with `sessionOf(req)`, and write a refusal themselves.
+
+```ts
+import { connectMiddleware, sessionOf } from '@nimling/samna-auth-middleware/server'
+
+vite.middlewares.use('/api', connectMiddleware(disciple))
+vite.middlewares.use('/api', (req, res) => res.end(sessionOf(req)!.userId))
+```
+
+6. Access is only the claimius functions, never a SELECT on a `claimius.*` table: `getAccess`, `getDirectAccess`, `mutationAccess`, `mutationAccessMany`, `scopeAccess`, `userAccess`, `rootAccess`, `getObjects` and `postAccessDiffDrain`. `sa_created_by` comes only from the `user_claim_id` of the returned access claim. The one place the variant reads a replicated table is the lookup of a machine client by `client_id` and, in debug mode, of `user_identity`, as the Go middleware does.
+
+7. `disciple.writes` writes claims, grants and bindings. A routed disciple posts them to the prophet's `/sam/claim` routes with the actor forwarded and applies the answer under `replay_mode`; a disciple in debug mode calls `insert_claim`, `insert_user_claim`, `insert_claim_object` and their update and delete functions. The disciple never writes a claimius table itself.
+
+8. Not mirrored from the Go disciple: the peer prophet pull, DPoP and mTLS bound tokens (a token carrying `cnf` is refused), the Entra token database login (`PGPASSWORD` is required), the notification listener, the Initiate apps and their cookie scope, the cli login routes, the `/sam` handlers a disciple mounts, the form body client credentials, and the app seed's use for secrets (the seed is fetched and held in memory). The analytics, audit and uptime reporters are the Go and Rust side's.
+
+9. The tests sit beside the modules as `src/server/*.test.ts`. `SAUTH_DBTEST=disciple pnpm test` also runs `src/server/dbtest.test.ts` against the `PG*` of a `bash scripts/db.sh disciple` database, which `just test-ts` builds and removes.
 
 ## Build and publish
 

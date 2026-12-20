@@ -29,6 +29,10 @@
     "./react": {
       "types": "./dist/react.d.ts",
       "import": "./dist/react.js"
+    },
+    "./server": {
+      "types": "./dist/server/index.d.ts",
+      "import": "./dist/server/index.js"
     }
   },
   "files": [
@@ -48,10 +52,13 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "bcryptjs": "^3.0.3",
     "esbuild": "^0.28.2",
     "jsdom": "^30.0.1",
+    "pg": "^8.23.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "rimraf": "^6.0.1",
@@ -66,13 +73,21 @@
   },
   "peerDependencies": {
     "react": ">=18",
-    "vue": "^3.3"
+    "vue": "^3.3",
+    "pg": ">=8",
+    "bcryptjs": ">=2"
   },
   "peerDependenciesMeta": {
     "react": {
       "optional": true
     },
     "vue": {
+      "optional": true
+    },
+    "pg": {
+      "optional": true
+    },
+    "bcryptjs": {
       "optional": true
     }
   }
