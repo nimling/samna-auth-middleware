@@ -1,6 +1,6 @@
-import { CSRF_TOKEN_COOKIE, CSRF_TOKEN_HEADER, ErrUnauthorized } from './types'
-import { parseCookies } from './cookies'
-import { handleUnauthenticated } from './session'
+import { CSRF_TOKEN_COOKIE, CSRF_TOKEN_HEADER, ErrUnauthorized } from './types.js'
+import { parseCookies } from './cookies.js'
+import { handleUnauthenticated } from './session.js'
 
 type FetchListener = (method: string, answer: Promise<Response>) => void
 

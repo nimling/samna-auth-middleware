@@ -1,7 +1,7 @@
-import { listenFetch } from './fetch'
-import { expandAccess, scopePages } from './nimpress'
-import type { ViewerClaim } from './session'
-import { ACCESS_DENY, ACCESS_READ } from './types'
+import { listenFetch } from './fetch.js'
+import { expandAccess, scopePages } from './nimpress.js'
+import type { ViewerClaim } from './session.js'
+import { ACCESS_DENY, ACCESS_READ } from './types.js'
 
 export type PageDecision = 'open' | 'blocked' | 'signin' | 'unknown'
 

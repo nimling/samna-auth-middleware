@@ -1,7 +1,7 @@
 import { jwtVerify, decodeJwt, createLocalJWKSet, errors as joseErrors } from 'jose'
 import type { JWTPayload } from 'jose'
-import { ErrorTokenExpired } from './types'
-import type { ClaimUser } from './types'
+import { ErrorTokenExpired } from './types.js'
+import type { ClaimUser } from './types.js'
 
 export interface JWKSLike {
   keys: unknown[]

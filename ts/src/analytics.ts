@@ -1,5 +1,5 @@
-import { CSRF_TOKEN_COOKIE, CSRF_TOKEN_HEADER } from './types'
-import { parseCookies } from './cookies'
+import { CSRF_TOKEN_COOKIE, CSRF_TOKEN_HEADER } from './types.js'
+import { parseCookies } from './cookies.js'
 
 export interface ConsentCategories {
   necessary: boolean

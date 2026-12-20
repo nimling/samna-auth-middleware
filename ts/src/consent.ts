@@ -1,5 +1,5 @@
-import { configureAnalytics, postConsent, getConsentState } from './analytics'
-import type { AnalyticsConfig, ConsentCategories, ConsentState } from './analytics'
+import { configureAnalytics, postConsent, getConsentState } from './analytics.js'
+import type { AnalyticsConfig, ConsentCategories, ConsentState } from './analytics.js'
 
 export interface ConsentCopy {
   title: string

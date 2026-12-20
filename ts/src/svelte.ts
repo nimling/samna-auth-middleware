@@ -1,4 +1,4 @@
-import type { PageAccess, PageGuard } from './guard'
+import type { PageAccess, PageGuard } from './guard.js'
 
 export function usePageAccess(guard: PageGuard, page: string): { subscribe: (run: (access: PageAccess) => void) => () => void } {
   const runs = new Set<(access: PageAccess) => void>()

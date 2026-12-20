@@ -7,8 +7,8 @@ import {
   startLogin,
   type EdgeMode,
   type ViewerClaim
-} from './session'
-import { ACCESS_DENY, ACCESS_EXECUTE, ACCESS_OWNER, ACCESS_READ, ACCESS_WRITE, type UserType } from './types'
+} from './session.js'
+import { ACCESS_DENY, ACCESS_EXECUTE, ACCESS_OWNER, ACCESS_READ, ACCESS_WRITE, type UserType } from './types.js'
 
 export const PAGE_SCOPE_KEY = 'page'
 

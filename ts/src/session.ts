@@ -1,8 +1,8 @@
-import { getJWKS, getOpenIDConfiguration, getLogin } from './client'
-import { validateToken } from './token'
-import { readAccessTokenFromDocument } from './cookies'
-import { ACCESS_TOKEN_COOKIE } from './types'
-import type { ClaimUser, OpenIDConfiguration, UserType } from './types'
+import { getJWKS, getOpenIDConfiguration, getLogin } from './client.js'
+import { validateToken } from './token.js'
+import { readAccessTokenFromDocument } from './cookies.js'
+import { ACCESS_TOKEN_COOKIE } from './types.js'
+import type { ClaimUser, OpenIDConfiguration, UserType } from './types.js'
 
 export type EdgeMode = 'edge' | 'bff' | 'static'
 
