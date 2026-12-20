@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { attach, guardResponse, sendRefusal, toAuthRequest } from './adapter'
-import type { Disciple } from './disciple'
+import { attach, guardResponse, sendRefusal, toAuthRequest } from './adapter.js'
+import type { Disciple } from './disciple.js'
 
 export type NextFunction = (err?: unknown) => void
 

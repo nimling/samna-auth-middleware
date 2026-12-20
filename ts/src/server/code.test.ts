@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { OBJECT_TYPE_CODE } from '../types'
-import { ProphetClient } from './client'
+import { OBJECT_TYPE_CODE } from './constants.js'
+import { ProphetClient } from './client.js'
 import {
   PublicClaims,
   acceptsCode,
@@ -11,10 +11,10 @@ import {
   getCodeHash,
   getPublicClaims,
   redeemCode
-} from './code'
-import { loadConfig } from './config'
-import { isKind } from './errors'
-import { fakeDb, jsonResponse } from './testkit'
+} from './code.js'
+import { loadConfig } from './config.js'
+import { isKind } from './errors.js'
+import { fakeDb, jsonResponse } from './testkit.js'
 
 const hash = getCodeHash('secret-code')
 

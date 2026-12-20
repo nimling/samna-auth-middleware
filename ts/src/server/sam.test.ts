@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ProphetClient } from './client'
-import { loadConfig } from './config'
-import { isKind } from './errors'
-import { Replica, startSync, syncLockKey } from './sam'
-import { type Handler, fakeDb, jsonResponse, silent } from './testkit'
+import { ProphetClient } from './client.js'
+import { loadConfig } from './config.js'
+import { isKind } from './errors.js'
+import { Replica, startSync, syncLockKey } from './sam.js'
+import { type Handler, fakeDb, jsonResponse, silent } from './testkit.js'
 
 const env = { SAUTH_ENDPOINT: 'https://p.test', SAUTH_APP_SLUG: 'norms', SAUTH_APP_SECRET: 's' }
 const state = { id: 'd0000000-0000-4000-8000-000000000001', last_applied_txid: '5', last_applied_seq: '2', prophet: null, endpoint: null }

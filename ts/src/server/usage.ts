@@ -1,6 +1,6 @@
-import type { Logger } from './config'
-import type { Queryable } from './db'
-import { errorText } from './errors'
+import type { Logger } from './config.js'
+import type { Queryable } from './db.js'
+import { errorText } from './errors.js'
 
 export const USAGE_FLUSH_INTERVAL_MS = 10000
 export const USAGE_FLUSH_KEYS = 1000

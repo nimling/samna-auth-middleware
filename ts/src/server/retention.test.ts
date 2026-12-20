@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { loadConfig } from './config'
-import { prune, pruneLoop, retentionEnv } from './retention'
-import { fakeDb } from './testkit'
+import { loadConfig } from './config.js'
+import { prune, pruneLoop, retentionEnv } from './retention.js'
+import { fakeDb } from './testkit.js'
 
 describe('retention', () => {
   it('reads SAUTH_RETENTION', () => {

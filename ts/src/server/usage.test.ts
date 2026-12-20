@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { ObjectUsage } from './usage'
-import { fakeDb, silent } from './testkit'
+import { ObjectUsage } from './usage.js'
+import { fakeDb, silent } from './testkit.js'
 
 describe('ObjectUsage', () => {
   it('counts checks and flushes them sorted through touch_object_usage', async () => {

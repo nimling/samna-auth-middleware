@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { AuthOk, AuthRefused, AuthRequest } from './auth'
-import { cursorIsZero } from './cursor'
-import type { Disciple } from './disciple'
+import type { AuthOk, AuthRefused, AuthRequest } from './auth.js'
+import { cursorIsZero } from './cursor.js'
+import type { Disciple } from './disciple.js'
 
 export interface Session {
   readonly userId: string

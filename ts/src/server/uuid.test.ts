@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ANONYMOUS_USER_ID, isUUID, uuidV5 } from './uuid'
+import { ANONYMOUS_USER_ID, isUUID, uuidV5 } from './uuid.js'
 
 describe('uuid', () => {
   it('derives the anonymous user the way the Go module does', () => {

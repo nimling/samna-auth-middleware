@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Db, txOf } from './db'
-import { RequestSeq } from './cursor'
-import { isKind } from './errors'
-import { fakeDb, silent } from './testkit'
+import { Db, txOf } from './db.js'
+import { RequestSeq } from './cursor.js'
+import { isKind } from './errors.js'
+import { fakeDb, silent } from './testkit.js'
 
 describe('Db', () => {
   it('reads from the replica and repeats on the primary on 25006', async () => {

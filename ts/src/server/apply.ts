@@ -3,9 +3,9 @@ import {
   OBJECT_TYPE_CLAIM_OBJECT,
   OBJECT_TYPE_CODE,
   OBJECT_TYPE_USER_CLAIM
-} from '../types'
-import type { Queryable } from './db'
-import { isUUID } from './uuid'
+} from './constants.js'
+import type { Queryable } from './db.js'
+import { isUUID } from './uuid.js'
 
 interface TableSpec {
   table: string

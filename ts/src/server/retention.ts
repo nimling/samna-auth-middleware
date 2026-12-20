@@ -1,7 +1,7 @@
-import { type Config, parseRetention } from './config'
-import type { Db } from './db'
-import { errorText } from './errors'
-import { pause } from './timers'
+import { type Config, parseRetention } from './config.js'
+import type { Db } from './db.js'
+import { errorText } from './errors.js'
+import { pause } from './timers.js'
 
 export const RETENTION_LOCK_KEY = 'claimius.retention'
 export const RETENTION_INTERVAL_MS = 3600000

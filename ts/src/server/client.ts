@@ -1,9 +1,9 @@
 import { networkInterfaces } from 'node:os'
 import { randomUUID } from 'node:crypto'
-import { type Config, requestTimeoutMs } from './config'
-import { SamnaError } from './errors'
-import { type SyncCursor, cursorLess, parseCursor, ZERO_CURSOR } from './cursor'
-import type { RequestSeq } from './cursor'
+import { type Config, requestTimeoutMs } from './config.js'
+import { SamnaError } from './errors.js'
+import { type SyncCursor, cursorLess, parseCursor, ZERO_CURSOR } from './cursor.js'
+import type { RequestSeq } from './cursor.js'
 
 export const HEADER_SYNC_SEQ = 'SAuth-Seq'
 export const HEADER_PROPHET = 'SAuth-Prophet'

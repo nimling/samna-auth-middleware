@@ -1,6 +1,6 @@
-import { Db, type Row } from './db'
-import { loadConfig, type Config, type Env } from './config'
-import type { Logger } from './config'
+import { Db, type Row } from './db.js'
+import { loadConfig, type Config, type Env } from './config.js'
+import type { Logger } from './config.js'
 
 export interface Call {
   text: string

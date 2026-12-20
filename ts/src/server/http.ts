@@ -1,8 +1,8 @@
 import type { IncomingMessage, RequestListener, ServerResponse } from 'node:http'
-import { attach, guardResponse, sendRefusal, sessionOf, toAuthRequest } from './adapter'
-import type { Session } from './adapter'
-import type { Disciple } from './disciple'
-import { errorText } from './errors'
+import { attach, guardResponse, sendRefusal, sessionOf, toAuthRequest } from './adapter.js'
+import type { Session } from './adapter.js'
+import type { Disciple } from './disciple.js'
+import { errorText } from './errors.js'
 
 export type SessionHandler = (req: IncomingMessage, res: ServerResponse, session: Session) => void | Promise<void>
 

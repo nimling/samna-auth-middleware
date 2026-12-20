@@ -1,7 +1,5 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
-import { decodeJwt, errors as joseErrors } from 'jose'
-import { getJWKS, clearJWKSCache, postRefreshToken } from '../client'
-import { claimsFromTokenUnsafe, validateToken } from '../token'
+import { decodeJwt } from 'jose'
 import {
   ACCESS_READ,
   ACCESS_TOKEN_COOKIE,
@@ -10,30 +8,39 @@ import {
   CODE_PARAM,
   CSRF_TOKEN_COOKIE,
   CSRF_TOKEN_HEADER,
-  ErrUnauthorized,
-  ErrorTokenExpired,
   OBJECT_TYPE_ORGANIZATION,
   REFRESH_TOKEN_COOKIE,
   USER_EXTERNAL_HEADER,
   USER_TOKEN_HEADER
-} from '../types'
-import { hasAccess } from './access'
-import type { ProphetClient } from './client'
-import { acceptsCode, getCodeAccess, getCodeHash, getPublicClaims, redeemCode } from './code'
-import { cookieValues, clearCookie, writeCookie } from './cookies'
+} from './constants.js'
+import { hasAccess } from './access.js'
+import type { ProphetClient } from './client.js'
+import { acceptsCode, getCodeAccess, getCodeHash, getPublicClaims, redeemCode } from './code.js'
+import { cookieValues, clearCookie, writeCookie } from './cookies.js'
 import {
   type Config,
   type DebugClient,
   debugMode,
   parseDebugClients,
   parseDebugUserId
-} from './config'
-import type { Ctx, Db, Row } from './db'
-import { errorText, isKind } from './errors'
-import { RequestSeq } from './cursor'
-import type { Oidc } from './oidc'
-import { countRate, rateSettings } from './ratelimit'
-import { ANONYMOUS_USER_ID, isUUID } from './uuid'
+} from './config.js'
+import type { Ctx, Db, Row } from './db.js'
+import { errorText, isKind } from './errors.js'
+import { RequestSeq } from './cursor.js'
+import type { Oidc } from './oidc.js'
+import {
+  TokenExpired,
+  TokenRefused,
+  claimsFromTokenUnsafe,
+  clearJWKSCache,
+  confirmationOf,
+  getJWKS,
+  isKeyMissing,
+  postRefreshToken,
+  validateToken
+} from './token.js'
+import { countRate, rateSettings } from './ratelimit.js'
+import { ANONYMOUS_USER_ID, isUUID } from './uuid.js'
 
 export const SEQ_TIMEOUT_MS = 10000
 const CODE_INVITE_MAX_AGE = 600
@@ -263,23 +270,23 @@ export class Authenticator {
   async validate(token: string): Promise<Verified> {
     const oidc = this.oidc
     if (!oidc) throw new AuthFailure('unauthorized', 'no issuer resolved')
-    const claims = decodeJwt(token)
-    const cnf = claims.cnf as { jkt?: string; 'x5t#S256'?: string } | undefined
+    const cnf = confirmationOf(token)
     if (cnf && (cnf.jkt || cnf['x5t#S256'])) {
       throw new Error('a token bound to a dpop or mtls key is not supported by the TypeScript disciple')
     }
+    const verify = async () => validateToken(token, oidc.issuer, this.slug, await getJWKS(oidc.jwksUri))
     let verified: Verified
     try {
-      verified = await validateToken(token, oidc.issuer, this.slug, await getJWKS(oidc.jwksUri))
-    } catch (err) {
-      if (err instanceof joseErrors.JWKSNoMatchingKey) {
+      try {
+        verified = await verify()
+      } catch (err) {
+        if (!isKeyMissing(err)) throw err
         clearJWKSCache()
-        verified = await validateToken(token, oidc.issuer, this.slug, await getJWKS(oidc.jwksUri))
-      } else if (err === ErrorTokenExpired) {
-        throw new AuthFailure('token_expired')
-      } else {
-        throw err
+        verified = await verify()
       }
+    } catch (err) {
+      if (err instanceof TokenExpired) throw new AuthFailure('token_expired')
+      throw err
     }
     if (!isUUID(verified.id)) throw new Error('claims subject is not a valid UUID')
     return { id: verified.id.toLowerCase() }
@@ -323,7 +330,7 @@ export class Authenticator {
     }
     if (!tokens) {
       this.db.logger.warn(`Failed to refresh tokens: ${errorText(refreshErr)}`)
-      if (refreshErr === ErrUnauthorized) {
+      if (refreshErr instanceof TokenRefused && refreshErr.status === 401) {
         this.clearSession(pending)
         throw new AuthFailure('credential_missing')
       }

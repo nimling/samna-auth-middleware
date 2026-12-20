@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { ACCESS_READ, ACCESS_WRITE, OBJECT_TYPE_ORGANIZATION } from '../types'
+import { ACCESS_READ, ACCESS_WRITE, OBJECT_TYPE_ORGANIZATION } from './constants.js'
 import {
   getAccess,
   getObjects,
@@ -9,18 +9,18 @@ import {
   mutationAccess,
   postAccessDiffDrain,
   scopeAccess
-} from './access'
-import { applyEvent } from './apply'
-import { ProphetClient } from './client'
-import { cachesOf, getCodeHash, getPublicClaims } from './code'
-import { loadConfig, poolConfig } from './config'
-import { Db } from './db'
-import { isKind } from './errors'
-import { prune } from './retention'
-import { Replica, syncLockKey, type SyncPayload } from './sam'
-import { silent } from './testkit'
-import { ANONYMOUS_USER_ID } from './uuid'
-import { ClaimWriter } from './writes'
+} from './access.js'
+import { applyEvent } from './apply.js'
+import { ProphetClient } from './client.js'
+import { cachesOf, getCodeHash, getPublicClaims } from './code.js'
+import { loadConfig, poolConfig } from './config.js'
+import { Db } from './db.js'
+import { isKind } from './errors.js'
+import { prune } from './retention.js'
+import { Replica, syncLockKey, type SyncPayload } from './sam.js'
+import { silent } from './testkit.js'
+import { ANONYMOUS_USER_ID } from './uuid.js'
+import { ClaimWriter } from './writes.js'
 
 const enabled = process.env.SAUTH_DBTEST === 'disciple'
 const iso = '2026-01-01T00:00:00Z'

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { loadConfig } from './config'
-import { countRate, networkPrefix, parseDuration, rateSettings } from './ratelimit'
-import { fakeDb } from './testkit'
-import { ANONYMOUS_USER_ID } from './uuid'
+import { loadConfig } from './config.js'
+import { countRate, networkPrefix, parseDuration, rateSettings } from './ratelimit.js'
+import { fakeDb } from './testkit.js'
+import { ANONYMOUS_USER_ID } from './uuid.js'
 
 describe('ratelimit', () => {
   it('defaults to 60 per minute and reads the env', () => {

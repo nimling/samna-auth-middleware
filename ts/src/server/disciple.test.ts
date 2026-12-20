@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { ACCESS_READ, OBJECT_TYPE_ORGANIZATION } from '../types'
-import { Disciple } from './disciple'
-import { isKind } from './errors'
-import { type Handler, fakeDb, silent } from './testkit'
+import { ACCESS_READ, OBJECT_TYPE_ORGANIZATION } from './constants.js'
+import { Disciple } from './disciple.js'
+import { isKind } from './errors.js'
+import { type Handler, fakeDb, silent } from './testkit.js'
 
 const user = 'a0000000-0000-4000-8000-00000000000a'
 const org = '10000000-0000-4000-8000-000000000001'

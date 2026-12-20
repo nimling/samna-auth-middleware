@@ -10,7 +10,7 @@ import {
   replicaPoolConfig,
   requestTimeoutMs,
   sslFor
-} from './config'
+} from './config.js'
 
 describe('config', () => {
   it('reads the env keys of connect.md', () => {

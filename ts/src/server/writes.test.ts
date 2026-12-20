@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { AccessClaim } from './access'
-import { ProphetClient } from './client'
-import { isKind } from './errors'
-import { type Handler, fakeDb, jsonResponse } from './testkit'
-import { ClaimWriter } from './writes'
+import type { AccessClaim } from './access.js'
+import { ProphetClient } from './client.js'
+import { isKind } from './errors.js'
+import { type Handler, fakeDb, jsonResponse } from './testkit.js'
+import { ClaimWriter } from './writes.js'
 
 const actor: AccessClaim = {
   user_object_id: 'uo',

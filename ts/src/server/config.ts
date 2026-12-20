@@ -1,5 +1,5 @@
 import type { PoolConfig } from 'pg'
-import { isUUID } from './uuid'
+import { isUUID } from './uuid.js'
 
 export type DebugMode = 'none' | 'user' | 'clients'
 

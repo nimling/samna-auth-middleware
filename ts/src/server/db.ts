@@ -9,12 +9,12 @@ import {
   loadConfig,
   poolConfig,
   replicaPoolConfig
-} from './config'
-import { type RequestSeq, type SyncCursor, cursorIsZero, cursorLess, cursorOf, cursorString } from './cursor'
-import { SamnaError, errorText, sqlState } from './errors'
-import type { Forward } from './client'
-import { pause } from './timers'
-import { ObjectUsage } from './usage'
+} from './config.js'
+import { type RequestSeq, type SyncCursor, cursorIsZero, cursorLess, cursorOf, cursorString } from './cursor.js'
+import { SamnaError, errorText, sqlState } from './errors.js'
+import type { Forward } from './client.js'
+import { pause } from './timers.js'
+import { ObjectUsage } from './usage.js'
 
 export type Row = Record<string, any>
 

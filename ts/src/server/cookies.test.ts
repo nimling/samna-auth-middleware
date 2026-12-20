@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { loadConfig } from './config'
-import { clearCookie, cookieScope, cookieValues, serializeCookie, writeCookie } from './cookies'
+import { loadConfig } from './config.js'
+import { clearCookie, cookieScope, cookieValues, serializeCookie, writeCookie } from './cookies.js'
 
 describe('cookies', () => {
   it('collects every cookie of a name, decoded, skipping empty ones', () => {

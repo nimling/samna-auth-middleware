@@ -1,4 +1,4 @@
-import { type Config, cookieDomainFromURI } from './config'
+import { type Config, cookieDomainFromURI } from './config.js'
 
 export interface CookieOptions {
   name: string

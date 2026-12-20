@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto'
-import { type Ctx, type Db, type Row } from './db'
-import { SamnaError, isKind, sqlState } from './errors'
-import type { ProphetClient } from './client'
-import { applyEvent } from './apply'
-import { OBJECT_TYPE_CODE, OBJECT_TYPE_USER_CLAIM } from '../types'
+import { type Ctx, type Db, type Row } from './db.js'
+import { SamnaError, isKind, sqlState } from './errors.js'
+import type { ProphetClient } from './client.js'
+import { applyEvent } from './apply.js'
+import { OBJECT_TYPE_CODE, OBJECT_TYPE_USER_CLAIM } from './constants.js'
 
 export interface ClaimOptionsSamk {
   value?: string

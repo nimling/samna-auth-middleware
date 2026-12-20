@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { ProphetClient, newMeta } from './client'
-import { loadConfig } from './config'
-import { RequestSeq } from './cursor'
-import { isKind } from './errors'
-import { jsonResponse } from './testkit'
+import { ProphetClient, newMeta } from './client.js'
+import { loadConfig } from './config.js'
+import { RequestSeq } from './cursor.js'
+import { isKind } from './errors.js'
+import { jsonResponse } from './testkit.js'
 
 const config = loadConfig({ SAUTH_ENDPOINT: 'https://auth.test/', SAUTH_APP_SLUG: 'norms', SAUTH_APP_SECRET: 'secret' })
 

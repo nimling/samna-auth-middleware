@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { TABLES, applyEvent, claimAreas, presentRow } from './apply'
-import { fakeDb } from './testkit'
+import { TABLES, applyEvent, claimAreas, presentRow } from './apply.js'
+import { fakeDb } from './testkit.js'
 
 const claimId = '10000000-0000-4000-8000-000000000001'
 const userId = '20000000-0000-4000-8000-000000000002'

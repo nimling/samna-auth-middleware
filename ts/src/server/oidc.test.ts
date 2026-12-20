@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { loadConfig } from './config'
-import { resolveOidc } from './oidc'
-import { silent } from './testkit'
+import { loadConfig } from './config.js'
+import { resolveOidc } from './oidc.js'
+import { silent } from './testkit.js'
 
 afterEach(() => vi.unstubAllGlobals())
 

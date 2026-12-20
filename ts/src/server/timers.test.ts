@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pause } from './timers'
+import { pause } from './timers.js'
 
 describe('pause', () => {
   it('resolves when the signal aborts before the time is up', async () => {

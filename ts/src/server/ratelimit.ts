@@ -1,9 +1,9 @@
 import { isIPv4, isIPv6 } from 'node:net'
-import { ACCESS_EXECUTE } from '../types'
-import { scopeAccess } from './access'
-import type { Config } from './config'
-import type { Db } from './db'
-import { ANONYMOUS_USER_ID } from './uuid'
+import { ACCESS_EXECUTE } from './constants.js'
+import { scopeAccess } from './access.js'
+import type { Config } from './config.js'
+import type { Db } from './db.js'
+import { ANONYMOUS_USER_ID } from './uuid.js'
 
 export const RATE_LIMIT_DEFAULT = 60
 export const RATE_PERIOD_DEFAULT_SECONDS = 60

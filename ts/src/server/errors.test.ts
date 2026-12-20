@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SamnaError, errorText, isKind, sqlState } from './errors'
+import { SamnaError, errorText, isKind, sqlState } from './errors.js'
 
 describe('errors', () => {
   it('walks not_home up to conflict and bad_request', () => {

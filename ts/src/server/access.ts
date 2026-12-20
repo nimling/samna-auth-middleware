@@ -1,6 +1,6 @@
-import { ACCESS_ALL, OBJECT_TYPE_ORGANIZATION, OBJECT_TYPE_USER } from '../types'
-import type { Ctx, Db, Row } from './db'
-import { SamnaError, sqlState } from './errors'
+import { ACCESS_ALL, OBJECT_TYPE_ORGANIZATION, OBJECT_TYPE_USER } from './constants.js'
+import type { Ctx, Db, Row } from './db.js'
+import { SamnaError, sqlState } from './errors.js'
 
 export interface ClaimObjectRow {
   id: string

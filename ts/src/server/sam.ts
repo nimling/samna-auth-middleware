@@ -1,20 +1,20 @@
-import { type Tx, type Db, type Row } from './db'
-import { type CallMeta, type ProphetClient, newMeta } from './client'
-import { debugMode } from './config'
+import { type Tx, type Db, type Row } from './db.js'
+import { type CallMeta, type ProphetClient, newMeta } from './client.js'
+import { debugMode } from './config.js'
 import {
   type SyncCursor,
   cursorIsZero,
   cursorLess,
   cursorOf,
   cursorString
-} from './cursor'
-import { SamnaError, errorText, isKind } from './errors'
-import { applyEvent } from './apply'
-import { cachesOf } from './code'
-import { postAccessDiffDrain } from './access'
-import { RETENTION_LOCK_KEY, pruneLoop } from './retention'
-import { pause } from './timers'
-import { NIL_UUID } from './uuid'
+} from './cursor.js'
+import { SamnaError, errorText, isKind } from './errors.js'
+import { applyEvent } from './apply.js'
+import { cachesOf } from './code.js'
+import { postAccessDiffDrain } from './access.js'
+import { RETENTION_LOCK_KEY, pruneLoop } from './retention.js'
+import { pause } from './timers.js'
+import { NIL_UUID } from './uuid.js'
 
 export const ACTIVE_INTERVAL_MS = 100
 export const MAX_BACKOFF_MS = 30000

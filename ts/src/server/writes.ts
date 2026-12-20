@@ -1,9 +1,9 @@
-import { OBJECT_TYPE_CLAIM, OBJECT_TYPE_CLAIM_OBJECT, OBJECT_TYPE_USER_CLAIM } from '../types'
-import type { AccessClaim } from './access'
-import { type CallMeta, type ProphetClient, newMeta } from './client'
-import { applyReplayed, cachesOf } from './code'
-import type { Ctx, Db, Row } from './db'
-import { SamnaError, isKind } from './errors'
+import { OBJECT_TYPE_CLAIM, OBJECT_TYPE_CLAIM_OBJECT, OBJECT_TYPE_USER_CLAIM } from './constants.js'
+import type { AccessClaim } from './access.js'
+import { type CallMeta, type ProphetClient, newMeta } from './client.js'
+import { applyReplayed, cachesOf } from './code.js'
+import type { Ctx, Db, Row } from './db.js'
+import { SamnaError, isKind } from './errors.js'
 
 export interface ClaimInput {
   name: string

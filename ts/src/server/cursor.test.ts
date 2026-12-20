@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { RequestSeq, cursorIsZero, cursorLess, cursorOf, cursorString, parseCursor } from './cursor'
+import { RequestSeq, cursorIsZero, cursorLess, cursorOf, cursorString, parseCursor } from './cursor.js'
 
 describe('cursor', () => {
   it('orders by txid then seq', () => {

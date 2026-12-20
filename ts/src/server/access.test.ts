@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ACCESS_ALL, ACCESS_READ, OBJECT_TYPE_ORGANIZATION, OBJECT_TYPE_USER } from '../types'
+import { ACCESS_ALL, ACCESS_READ, OBJECT_TYPE_ORGANIZATION, OBJECT_TYPE_USER } from './constants.js'
 import {
   AccessClaimSet,
   getAccess,
@@ -13,9 +13,9 @@ import {
   scopeAccess,
   selfAccessClaim,
   userAccess
-} from './access'
-import { isKind } from './errors'
-import { fakeDb } from './testkit'
+} from './access.js'
+import { isKind } from './errors.js'
+import { fakeDb } from './testkit.js'
 
 const user = 'a0000000-0000-4000-8000-00000000000a'
 const org = '10000000-0000-4000-8000-000000000001'

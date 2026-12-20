@@ -1,6 +1,6 @@
-import type { Logger } from './config'
-import { consoleLogger, debugMode, loadConfig } from './config'
-import type { Env } from './config'
+import type { Logger } from './config.js'
+import { consoleLogger, debugMode, loadConfig } from './config.js'
+import type { Env } from './config.js'
 import {
   type AccessClaim,
   type AccessUser,
@@ -12,15 +12,15 @@ import {
   mutationAccess,
   scopeAccess,
   userAccess
-} from './access'
-import { type AuthOptions, type AuthRequest, type AuthResult, Authenticator } from './auth'
-import { ProphetClient } from './client'
-import { getPublicClaims } from './code'
-import { type Ctx, Db, type RetentionSource } from './db'
-import { isKind } from './errors'
-import { resolveOidc } from './oidc'
-import { type SyncHandle, startSync } from './sam'
-import { ClaimWriter } from './writes'
+} from './access.js'
+import { type AuthOptions, type AuthRequest, type AuthResult, Authenticator } from './auth.js'
+import { ProphetClient } from './client.js'
+import { getPublicClaims } from './code.js'
+import { type Ctx, Db, type RetentionSource } from './db.js'
+import { isKind } from './errors.js'
+import { resolveOidc } from './oidc.js'
+import { type SyncHandle, startSync } from './sam.js'
+import { ClaimWriter } from './writes.js'
 
 export interface DiscipleOptions {
   env?: Env
@@ -60,7 +60,7 @@ export class Disciple {
     await getPublicClaims(db)
     const client = new ProphetClient(config, options.fetch)
     const auth = new Authenticator(db, client, config, options.auth)
-    if (debugMode(config) === 'none') auth.setOidc(await resolveOidc(config, logger))
+    if (debugMode(config) === 'none') auth.setOidc(await resolveOidc(config, logger, options.fetch))
     return new Disciple(db, client, auth, new ClaimWriter(db, client))
   }
 
