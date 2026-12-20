@@ -26,8 +26,9 @@ The tests of this repo through its `justfile`. Starting a host is the `run` skil
 
 ## TypeScript
 
-1. `cd ts && pnpm install --frozen-lockfile && pnpm test` runs vitest over `ts/src/*.test.ts`.
-2. Run it when a change touches `ts/src/` or mirrors a Go contract into it.
+1. `cd ts && pnpm install --frozen-lockfile && pnpm test` runs vitest over `ts/src/*.test.ts` and `ts/src/server/*.test.ts`; the server variant's database tests, `ts/src/server/dbtest.test.ts`, skip without `SAUTH_DBTEST=disciple`.
+2. `just test-ts` builds a disciple database with `scripts/db.sh`, runs the same vitest suite with `SAUTH_DBTEST=disciple` against it and removes the container. Needs docker and `smig` on PATH.
+3. Run them when a change touches `ts/src/` or mirrors a Go contract into it.
 
 ## Rust
 

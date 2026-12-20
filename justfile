@@ -22,6 +22,16 @@ build-rust:
 test-rust:
     cd rust && cargo test
 
+test-ts:
+    #!/usr/bin/env bash
+    set -e
+    export PGSSLMODE=disable
+    out=$(bash scripts/db.sh disciple)
+    name=$(echo "$out" | sed -n 's/^name=//p')
+    trap 'docker rm -f "$name" >/dev/null' EXIT
+    eval "$(echo "$out" | sed -n 's/^export /export /p')"
+    cd ts && SAUTH_DBTEST=disciple pnpm exec vitest run
+
 fmt-rust:
     cd rust && cargo fmt --check
 
