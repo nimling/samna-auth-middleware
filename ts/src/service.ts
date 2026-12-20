@@ -5,12 +5,12 @@ import {
   ErrUnauthorized,
   USER_EXTERNAL_HEADER,
   USER_TOKEN_HEADER
-} from './types'
+} from './types.js'
 import type {
   ResponseEnvelope,
   ServiceCallOptions,
   ServiceClientConfig
-} from './types'
+} from './types.js'
 
 const DEFAULT_TIMEOUT_MS = 5000
 

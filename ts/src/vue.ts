@@ -1,5 +1,5 @@
 import { onScopeDispose, shallowRef, type ShallowRef } from 'vue'
-import type { PageAccess, PageGuard } from './guard'
+import type { PageAccess, PageGuard } from './guard.js'
 
 export function usePageAccess(guard: PageGuard, page: string): Readonly<ShallowRef<PageAccess>> {
   const leave = guard.enter(page)

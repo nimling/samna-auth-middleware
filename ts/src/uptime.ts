@@ -1,4 +1,4 @@
-import { ErrNotFound } from './types'
+import { ErrNotFound } from './types.js'
 
 export type MonitorKind = 'http' | 'tcp' | 'disciple' | 'heartbeat'
 

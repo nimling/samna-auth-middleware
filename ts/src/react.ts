@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react'
-import type { PageAccess, PageGuard } from './guard'
+import type { PageAccess, PageGuard } from './guard.js'
 
 export function usePageAccess(guard: PageGuard, page: string): PageAccess {
   guard.enter(page)

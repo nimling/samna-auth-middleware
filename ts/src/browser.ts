@@ -1,6 +1,6 @@
-import { configureConsent, openConsentSheet, closeConsentSheet } from './consent'
-import type { ConsentCategoryDefaults } from './consent'
-import { postView, flush, stopAnalytics, getConsentState, postConsent } from './analytics'
+import { configureConsent, openConsentSheet, closeConsentSheet } from './consent.js'
+import type { ConsentCategoryDefaults } from './consent.js'
+import { postView, flush, stopAnalytics, getConsentState, postConsent } from './analytics.js'
 
 export {
   configureConsent,

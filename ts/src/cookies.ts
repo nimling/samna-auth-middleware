@@ -1,4 +1,4 @@
-import { ACCESS_TOKEN_COOKIE } from './types'
+import { ACCESS_TOKEN_COOKIE } from './types.js'
 
 export function parseCookies(header: string): Record<string, string> {
   const out: Record<string, string> = {}

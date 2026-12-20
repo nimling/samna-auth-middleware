@@ -1,5 +1,5 @@
-import { ErrForbidden, ErrNotFound, ErrUnauthorized } from './types'
-import type { AppCostBucket, AppCostQuery, OpenIDConfiguration, ResponseToken, JWKSLike } from './types'
+import { ErrForbidden, ErrNotFound, ErrUnauthorized } from './types.js'
+import type { AppCostBucket, AppCostQuery, OpenIDConfiguration, ResponseToken, JWKSLike } from './types.js'
 
 function joinURL(base: string, path: string): string {
   const cleanBase = base.replace(/\/$/, '')

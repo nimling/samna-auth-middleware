@@ -1,5 +1,5 @@
-export * from './types'
-export { validateToken, claimsFromTokenUnsafe } from './token'
+export * from './types.js'
+export { validateToken, claimsFromTokenUnsafe } from './token.js'
 export {
   getOpenIDConfiguration,
   getJWKS,
@@ -10,8 +10,8 @@ export {
   postRefreshToken,
   appCostUrl,
   getAppCost
-} from './client'
-export { parseCookies, readAccessTokenFromDocument } from './cookies'
+} from './client.js'
+export { parseCookies, readAccessTokenFromDocument } from './cookies.js'
 export {
   configureEdge,
   getEdgeConfig,
@@ -33,18 +33,18 @@ export {
   PROPHET_CLAIM_PATH,
   PROPHET_LOGOUT_PATH,
   CLAIM_OBJECT_WITH
-} from './session'
-export type { EdgeConfig, EdgeCallbacks, EdgeMode, ViewerClaim } from './session'
-export { nimpressAuth, scopePages, PAGE_SCOPE_KEY } from './nimpress'
-export type { NimpressAuthConfig, NimpressAuthFunctions, NimpressViewer, NimpressAccessRequirement } from './nimpress'
-export { createAuthFetch, guardedFetch, csrfHeader } from './fetch'
-export { createPageGuard } from './guard'
-export type { PageGuard, PageGuardOptions, PageDecision, PageRedirect, PageAccess, RouteGuard } from './guard'
-export { getCode, getCodeURL } from './code'
-export { readStream, EVENT_STREAM } from './stream'
-export type { Step, StepStatus, StreamResult } from './stream'
-export { createServiceClient } from './service'
-export type { ServiceClient } from './service'
+} from './session.js'
+export type { EdgeConfig, EdgeCallbacks, EdgeMode, ViewerClaim } from './session.js'
+export { nimpressAuth, scopePages, PAGE_SCOPE_KEY } from './nimpress.js'
+export type { NimpressAuthConfig, NimpressAuthFunctions, NimpressViewer, NimpressAccessRequirement } from './nimpress.js'
+export { createAuthFetch, guardedFetch, csrfHeader } from './fetch.js'
+export { createPageGuard } from './guard.js'
+export type { PageGuard, PageGuardOptions, PageDecision, PageRedirect, PageAccess, RouteGuard } from './guard.js'
+export { getCode, getCodeURL } from './code.js'
+export { readStream, EVENT_STREAM } from './stream.js'
+export type { Step, StepStatus, StreamResult } from './stream.js'
+export { createServiceClient } from './service.js'
+export type { ServiceClient } from './service.js'
 export {
   configureAnalytics,
   getConsent,
@@ -53,16 +53,16 @@ export {
   postView,
   flush,
   stopAnalytics
-} from './analytics'
+} from './analytics.js'
 export type {
   AnalyticsConfig,
   AnalyticsEventInput,
   ConsentCategories,
   ConsentState
-} from './analytics'
-export { configureConsent, openConsentSheet, closeConsentSheet } from './consent'
-export type { ConsentSheetConfig, ConsentCategoryDefaults, ConsentCopy } from './consent'
-export { getAppStatus, appStatusUrl, getHealth, healthUrl, STATUS_BASE_PATH, HEALTH_PATH, HEALTH_STATUS_OK } from './uptime'
+} from './analytics.js'
+export { configureConsent, openConsentSheet, closeConsentSheet } from './consent.js'
+export type { ConsentSheetConfig, ConsentCategoryDefaults, ConsentCopy } from './consent.js'
+export { getAppStatus, appStatusUrl, getHealth, healthUrl, STATUS_BASE_PATH, HEALTH_PATH, HEALTH_STATUS_OK } from './uptime.js'
 export type {
   MonitorKind,
   Monitor,
@@ -74,4 +74,4 @@ export type {
   Beat,
   Heartbeat,
   Health
-} from './uptime'
+} from './uptime.js'

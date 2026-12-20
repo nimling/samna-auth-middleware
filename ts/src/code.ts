@@ -1,5 +1,5 @@
-import { CODE_PARAM } from './types'
-import type { Code } from './types'
+import { CODE_PARAM } from './types.js'
+import type { Code } from './types.js'
 
 export function getCodeURL(base: string, path: string, value: string): string {
   const url = new URL(path || '', base)
