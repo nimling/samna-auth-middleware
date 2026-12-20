@@ -287,4 +287,14 @@ describe.skipIf(!enabled)('against a disciple database', () => {
     })
     expect((await db.query('SELECT 1 FROM claimius.organization WHERE id = $1', [root])).length).toBe(1)
   })
+
+  it('stores a user whose sync event carries a jsonb null profile as the jsonb null, the way the Go disciple does', async () => {
+    const id = randomUUID()
+    await put(['upsert', 'claimius.samna_user', { ...person(id), profile: null }])
+    const row = await db.one<{ kind: string }>('SELECT jsonb_typeof(profile) AS kind FROM claimius.samna_user WHERE id = $1', [id])
+    expect(row?.kind).toBe('null')
+    await put(['upsert', 'claimius.samna_user', { ...person(id), profile: { bio: 'x' } }])
+    const next = await db.one<{ profile: object }>('SELECT profile FROM claimius.samna_user WHERE id = $1', [id])
+    expect(next?.profile).toEqual({ bio: 'x' })
+  })
 })

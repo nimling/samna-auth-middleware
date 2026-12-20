@@ -11,6 +11,7 @@ interface TableSpec {
   table: string
   columns: string[]
   remove: 'delete' | 'retire'
+  jsonNull?: string[]
 }
 
 const owned = ['sa_owner_id', 'sa_created_by', 'sa_deleted_at', 'sa_created_at', 'sa_updated_at']
@@ -20,10 +21,13 @@ function spec(table: string, own: string[], remove: 'delete' | 'retire' = 'delet
 }
 
 export const TABLES: Record<string, TableSpec> = {
-  'claimius.samna_user': spec(
-    'claimius.samna_user',
-    ['user_id', 'first_name', 'last_name', 'user_name', 'phone', 'email', 'external_id', 'user_image', 'profile', 'status', 'type', 'config', 'sa_deleted_at', 'sa_created_at', 'sa_updated_at']
-  ),
+  'claimius.samna_user': {
+    ...spec(
+      'claimius.samna_user',
+      ['user_id', 'first_name', 'last_name', 'user_name', 'phone', 'email', 'external_id', 'user_image', 'profile', 'status', 'type', 'config', 'sa_deleted_at', 'sa_created_at', 'sa_updated_at']
+    ),
+    jsonNull: ['profile']
+  },
   'claimius.samna_client': spec(
     'claimius.samna_client',
     ['name', 'description', 'client_id', 'secret_hash', 'status', 'expires_at', ...owned]
@@ -157,11 +161,12 @@ async function applyUpsert(tx: Queryable, eventType: string, raw: Payload): Prom
     )
     return rows.length > 0
   }
+  const picked = quoted.map((c, i) => (table.jsonNull?.includes(columns[i]) ? `coalesce(${c}, 'null'::jsonb) AS ${c}` : c))
   const sets = quoted.map((c) => `${c} = EXCLUDED.${c}`).join(', ')
   const current = quoted.map((c) => `t.${c}`).join(', ')
   const incoming = quoted.map((c) => `EXCLUDED.${c}`).join(', ')
   const rows = await tx.query(
-    `INSERT INTO ${target} AS t (${quoted.join(', ')}) SELECT ${quoted.join(', ')} FROM jsonb_populate_record(NULL::${target}, $1::jsonb) ON CONFLICT (id) DO UPDATE SET ${sets} WHERE ROW(${current}) IS DISTINCT FROM ROW(${incoming}) RETURNING t.id`,
+    `INSERT INTO ${target} AS t (${quoted.join(', ')}) SELECT ${picked.join(', ')} FROM jsonb_populate_record(NULL::${target}, $1::jsonb) ON CONFLICT (id) DO UPDATE SET ${sets} WHERE ROW(${current}) IS DISTINCT FROM ROW(${incoming}) RETURNING t.id`,
     [JSON.stringify(row)]
   )
   return rows.length > 0
