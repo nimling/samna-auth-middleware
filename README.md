@@ -24,7 +24,7 @@ It adds two skills and no server:
 | Skill | Use it for |
 |---|---|
 | `sam:sam` | What a claim, a grant, a binding, a deny and a level are, why access is answered from the service's own Postgres, how a service connects to Samna Auth as a disciple, and which page answers a question |
-| `sam:claimius` | Writing or reviewing code that reads, writes or checks access through `claimius`: the function surface of both role sets, the Go access calls, the SQL patterns and the changes that must stop for confirmation |
+| `sam:claimius` | Writing or reviewing code that reads, writes or checks access through `claimius`: the function surface of both role sets, the access calls in Go, TypeScript and Rust, gating an endpoint, column security, the SQL patterns and the changes that must stop for confirmation |
 
 The plugin is this repo, so the skills read the same files you do and nothing is copied:
 

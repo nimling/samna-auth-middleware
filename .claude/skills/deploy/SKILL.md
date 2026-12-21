@@ -53,14 +53,14 @@ The release of this repo, in order, stopping on the first failure with the error
 
 1. Patch: `just deploy`, which runs `just fmt-rust`, then `sbump patch --env APP_VERSION --json ts/package.json@.version --toml rust/Cargo.toml@.package.version --toml 'rust/Cargo.lock@.package[name=samna-auth-middleware].version' --push-version --auto --workflow`: all four version fields, the tag and the push in one run.
 2. Minor or major: `sbump minor` or `sbump major` with the same targets; `just deploy` always bumps a patch.
-3. The tag runs `release.yml`, `typescript-publish.yml` and `docs.yml`: the GitHub release with the `sauth-bff-<os>-<arch>` binaries and the `rust` job that formats, builds and tests the crate, the `@nimling` package publish, and `.nimpress` to the docs site. Success is all three green on the tag.
-4. Consumers then move `go get github.com/nimling/samna-auth-middleware/v2@vX.Y.Z`, the `tag` of the `samna-auth-middleware` git dependency in `Cargo.toml`, and the `ref` of their `Claimius Schema` include together: `.claude/rules/deploy.md` Releasing 1. A breaking release moves the module path suffix too, Releasing 2.
+3. The tag runs `release.yml`, `typescript-publish.yml` and `docs.yml`: the GitHub release with the `sauth-bff-<os>-<arch>` binaries and the `rust` job that formats, builds and tests the crate, the `@nimling` package packed and attached to that release as `nimling-samna-auth-middleware-<version>.tgz`, on no registry, and `.nimpress` to the docs site. Success is all three green on the tag.
+4. Consumers then move `go get github.com/nimling/samna-auth-middleware/v2@vX.Y.Z`, the release url of the `@nimling/samna-auth-middleware` file in their `package.json`, the `tag` of the `samna-auth-middleware` git dependency in `Cargo.toml`, and the `ref` of their `Claimius Schema` include together: `.claude/rules/deploy.md` Releasing 1. A breaking release moves the module path suffix too, Releasing 2.
 
 ## Never
 
 1. Skip steps 1, 2 or 5. A missing test, a failing test, a failing Go build, a failing typescript build or a failing rust build, test or format check blocks the release.
 2. Hand edit `ts/package.json` `version`, `rust/Cargo.toml` `[package].version`, `rust/Cargo.lock` or `APP_VERSION` in `.env`; `sbump` owns all four.
 3. Use `--no-verify` or `--no-gpg-sign`.
-4. Run `pnpm publish`, `cargo publish` or `git tag`; the tag `just deploy` pushes runs the publish, and the crate is pinned by that tag.
+4. Run `pnpm publish`, `cargo publish` or `git tag`; the package is `private` and ships only as the file the tag attaches to its GitHub release, and the crate is pinned by that tag.
 5. Ship a Go change with a browser facing contract without its `ts/src/` mirror, or one in a mirrored package without its `rust/src/` mirror, in the same tag.
 6. Commit `ts/dist/` or `rust/target/`.

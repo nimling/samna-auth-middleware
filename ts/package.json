@@ -33,6 +33,10 @@
     "./server": {
       "types": "./dist/server/index.d.ts",
       "import": "./dist/server/index.js"
+    },
+    "./server/login": {
+      "types": "./dist/server/login.d.ts",
+      "import": "./dist/server/login.js"
     }
   },
   "files": [
@@ -67,10 +71,6 @@
     "vitest": "^3.2.4",
     "vue": "^3.5.47"
   },
-  "publishConfig": {
-    "access": "restricted",
-    "registry": "https://npm.pkg.github.com"
-  },
   "peerDependencies": {
     "react": ">=18",
     "vue": "^3.3",
@@ -90,5 +90,6 @@
     "bcryptjs": {
       "optional": true
     }
-  }
+  },
+  "private": true
 }

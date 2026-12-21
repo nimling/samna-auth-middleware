@@ -23,6 +23,8 @@ export {
   userAccess
 } from './access.js'
 export type { AccessClaim, AccessRequest, AccessUser, ClaimObjectRow, ObjectListing } from './access.js'
+export { claimWhere, objectWhere, userWhere } from './query.js'
+export type { ObjectWhere, ObjectWhereOptions } from './query.js'
 export { ClaimWriter } from './writes.js'
 export type { BindingInput, BindingPatch, ClaimInput, ClaimPatch, GrantInput, GrantPatch } from './writes.js'
 export { Db } from './db.js'

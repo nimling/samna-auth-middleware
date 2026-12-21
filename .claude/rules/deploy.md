@@ -1,6 +1,6 @@
 # Testing and releasing
 
-Three artefacts ship in one tag: the Go module `github.com/nimling/samna-auth-middleware/v2`, the `@nimling` package in `ts/` and the crate `samna-auth-middleware` in `rust/`, pinned by consumers as a git dependency on the tag. The release procedure and the bump commands are the `deploy` skill, the test recipes the `test` skill, and what runs locally the `run` skill, under `.claude/skills/`. How testing runs across repos: `../.claude/rules/platform.md` Testing.
+Three artefacts ship in one tag: the Go module `github.com/nimling/samna-auth-middleware/v2`, the `@nimling` package in `ts/`, attached to the GitHub release of the tag as `nimling-samna-auth-middleware-<version>.tgz` and published to no registry, and the crate `samna-auth-middleware` in `rust/`, pinned by consumers as a git dependency on the tag. The release procedure and the bump commands are the `deploy` skill, the test recipes the `test` skill, and what runs locally the `run` skill, under `.claude/skills/`. How testing runs across repos: `../.claude/rules/platform.md` Testing.
 
 ## Every change
 
@@ -12,6 +12,7 @@ Three artefacts ship in one tag: the Go module `github.com/nimling/samna-auth-mi
 
 ## Releasing
 
-1. Consumers move `go get ...@vX.Y.Z`, the `tag` of the `samna-auth-middleware` git dependency in their `Cargo.toml`, and the `ref` of their `Claimius Schema` include in `database/migrate.yml` together.
+1. Consumers move `go get ...@vX.Y.Z`, the release url of the `@nimling/samna-auth-middleware` file in their `package.json`, the `tag` of the `samna-auth-middleware` git dependency in their `Cargo.toml`, and the `ref` of their `Claimius Schema` include in `database/migrate.yml` together.
 2. A new major moves the module path suffix too, and every import in every consumer follows.
 3. Never hand edit any version field, `APP_VERSION`, `ts/package.json`, `rust/Cargo.toml` or `rust/Cargo.lock`; never `git tag`, never `pnpm publish`, never `cargo publish`, never commit `ts/dist/` or `rust/target/`.
+4. The `sam` plugin carries no `version` in `.claude-plugin/plugin.json`, so it follows `main`: a skill or a page reaches its users on push, with no tag. Never add one.

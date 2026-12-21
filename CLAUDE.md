@@ -9,7 +9,7 @@ The SQL under `prophet/database` and `disciple/database` is the truth of the sch
 1. `just build`: `go build ./...`. `cd ts && pnpm install --frozen-lockfile && pnpm run build` builds the package. `just build-rust`, `just test-rust`, `just fmt-rust` build, test and format check `rust/`.
 2. `just test`: `go test ./...`, then the `dbtest` suites on role databases `scripts/db.sh` builds in local `postgres:17` containers. `just test <TestName>` runs one. `just verify` runs the prophet to disciple scenario, `just test-hurl` the hurl files against `example/disciple`, `just bench` the claimius bench.
 3. `bash scripts/db.sh prophet|disciple`: a throwaway role database, printing the `PG*` line to export.
-4. `just deploy [version]`: `fmt-rust`, then one `sbump patch` over `APP_VERSION`, `ts/package.json`, `rust/Cargo.toml` and `rust/Cargo.lock`, tag and push in one run; the tag runs the release, publish and docs workflows, the release workflow's `rust` job building and testing the crate.
+4. `just deploy [version]`: `fmt-rust`, then one `sbump patch` over `APP_VERSION`, `ts/package.json`, `rust/Cargo.toml` and `rust/Cargo.lock`, tag and push in one run; the tag runs the release, typescript and docs workflows, the release workflow's `rust` job building and testing the crate.
 
 ## Conventions
 
@@ -31,7 +31,8 @@ The SQL under `prophet/database` and `disciple/database` is the truth of the sch
 
 ## Skills
 
-1. `claimius`: the canonical claimius skill every repo uses through `../.claude/skills/claimius`; writing or reviewing code that reads, writes or checks access through claimius. Its `references/` hold the function surface, the `*DB` access lookups and the SQL patterns.
+1. `claimius`: the canonical claimius skill every repo uses through `../.claude/skills/claimius`; writing or reviewing code that reads, writes or checks access through claimius. Its `references/` hold the function surface, the `*DB` access lookups, the SQL patterns, a disciple service in any language and the TypeScript and Rust twins of the access calls.
 2. `deploy`: deploy, release or ship this repo.
 3. `test`: `just test`, one test, `just test-hurl`, `just verify`, the ts tests, the rust tests and format check, and `just bench`.
 4. `run`: a role database, the example disciple or the bff locally.
+5. `sam`: the map of claims, claimius, the middleware and Samna Auth, the intention behind them and the page, guide or SQL file that answers each question. It ships with `claimius` as the `sam` plugin, `.claude/rules/structure.md` 11.

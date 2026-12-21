@@ -1,6 +1,6 @@
 ---
 name: claimius
-description: "Writing or reviewing code in any Samna repo that talks to Claimius, the Postgres claim based access control schema named `claimius` that samna_auth_middleware ships to the prophet samna_auth and to every disciple. Use when SQL or app code reads from or writes to `claimius.*` tables, views or functions; when code touches `sa_owner_id`, `sa_root_id`, `sa_parent_id`, `sa_location_id`, `sa_created_by`, `sa_deleted_at` or `app_id` columns; when a migration registers an application table for access control; when a Go handler checks access through `MutationAccess`, `GetAccess`, `UserAccess`, `RootAccess`, `ScopeAccess` or `sdb.ObjectWhere`, or writes claims, grants and bindings through the builder; when code creates claims, user_claims, claim_objects, apps, organizations, locations, guests, secrets or asset links; when a change touches the prophet/disciple architecture, the sync, `replay_mode`, denies, levels or the access mask; any time the schema name `claimius` appears in code, migrations or comments. Holds the function surface of both role sets, the Go access calls and the SQL patterns, and stops the changes that have historically broken this codebase. Not for running a migration, which is the smig skill, not for creating apps, clients and grants on a live prophet, which is the sauth cli, and not for releasing the schema, which is the middleware deploy skill."
+description: "Rules for writing or reviewing code that reads, writes or checks access through Claimius, the Postgres claim based access control schema `claimius` of samna_auth_middleware, in SQL, Go, TypeScript or Rust. Use when code touches `claimius.*` tables or functions, the `sa_owner_id`, `sa_root_id`, `sa_parent_id`, `sa_location_id`, `sa_created_by`, `sa_deleted_at` or `app_id` columns, or registers a table with `upsert_table_info`; when a handler gates an endpoint or a listing with `MutationAccess`, `GetAccess`, `UserAccess`, `RootAccess`, `ScopeAccess`, `ObjectWhere` or their TypeScript and Rust twins, redacts columns by `scope`, or writes claims, grants and bindings; when a change touches apps, organizations, locations, guests, secrets, asset links, the sync, `replay_mode`, denies, levels or the access mask. Not for running a migration, which is the smig skill, apps, clients and grants on a live prophet, which is the sauth cli, or releasing the schema, which is the middleware deploy skill."
 allowed-tools: Read, Grep, Glob
 ---
 
@@ -98,12 +98,12 @@ WHERE id = :recipe_id;
 1. It calls no claimius write function from its own SQL or Go.
 2. It checks with `sdb.Instance().MutationAccess`, filters listings with `sdb.ObjectWhere`, and writes `claim`, `claim_object` and `user_claim` through the builder, which routes them to the prophet. Which call when: `references/access.md`.
 3. Owner is the one bit that edits or deletes an organization, a location, a `samna_user` or a claim directly: ask `MutationAccess(..., ACCESS_OWNER)` before the builder update or delete, or the builder refuses it with `ErrNoAccess`; a user's own `samna_user` row is the exception. Write is not enough, here or for a deny binding.
-4. The handler shape, the way `bookable_server` does it: `~/Projects/samna/.claude/rules/claimius.md` A disciple service.
+4. The handler shape, what a service never does, the claim endpoints and sharing: `references/disciple.md`. The same calls in TypeScript and Rust: `references/typescript.md`, `references/rust.md`.
 5. On a disciple only the sync layer writes claimius tables.
 
 ## Binding and cascade
 
-1. Every resource in the access model has at least one direct `claim_object` row. Prophet side and middleware only: after inserting an organization, location, app or registered row, call `insert_claim_object` before any read looks for it. The claim is normally the one behind the actor's `user_claim_id`; pass another claim id for a different binding. A disciple service never does this; it binds through the builder, `~/Projects/samna/.claude/rules/claimius.md` A disciple service.
+1. Every resource in the access model has at least one direct `claim_object` row. Prophet side and middleware only: after inserting an organization, location, app or registered row, call `insert_claim_object` before any read looks for it. The claim is normally the one behind the actor's `user_claim_id`; pass another claim id for a different binding. A disciple service never does this; it binds through the builder, `references/disciple.md` A handler.
 2. Exempt: `samna_user` rows, handled by `user_users` and `upsert_app_user`, and claims themselves.
 3. A cascade fires only when both `claim.inherits` and that binding's `claim_object.inherits` are TRUE. A claim with `inherits = FALSE` blocks all its cascades.
 
@@ -163,7 +163,7 @@ SELECT claimius.upsert_table_info('public.my_table');
 1. The tables reference each other in a circle: app and org, claim to org, user_claim to claim, claim_object to claim and object. Out of order, FKs fail or calc triggers misfire.
 2. Fresh prophet: `upsert_system_app`; never replicate its body.
 3. A new app on an existing prophet: the owning org exists and the actor holds owner on it in its own app; `upsert_app` with the actor's `user_claim.id` creates the app, its `prophet_state`, the actor's `samna_user`, the organization links, the owner claim bound and granted, and the default claim bound and set as `claim_id`; then `upsert_table_info` for any external tables.
-4. A new org, location or registered row inside an app, prophet side and middleware only: direct INSERT with every `sa_*` column, then `insert_claim`, `insert_claim_object`, `insert_user_claim` to grant access. A disciple service never does this; it inserts its row and binds through the builder, `~/Projects/samna/.claude/rules/claimius.md` A disciple service.
+4. A new org, location or registered row inside an app, prophet side and middleware only: direct INSERT with every `sa_*` column, then `insert_claim`, `insert_claim_object`, `insert_user_claim` to grant access. A disciple service never does this; it inserts its row and binds through the builder, `references/disciple.md` A handler.
 5. When the order is not obvious, lay out the steps before writing SQL and ask.
 
 ## Ask when unsure
@@ -188,5 +188,7 @@ SELECT claimius.upsert_table_info('public.my_table');
 1. `references/functions.md`: every public function of both role sets with its arguments and what it settles, the tables written directly and never, the access mask, app scoping, asset links, types and trees, and the traps.
 2. `references/access.md`: the Go calls on `shared.DB`, `MutationAccess`, `MutationAccessMany`, `GetAccess`, `GetDirectAccess`, `UserAccess`, `RootAccess`, `ScopeAccess`, which one a handler uses, where each runs, and actor stamping.
 3. `references/patterns.md`: the SQL for a user logging in, granting a permission and gating a query on an own table.
-4. A disciple service in Go, the way `bookable_server` does it: `~/Projects/samna/.claude/rules/claimius.md` A disciple service.
-5. The SQL in `samna_auth_middleware/prophet/database` and `samna_auth_middleware/disciple/database` is the truth; the long form design is `samna_auth_middleware/.nimpress/claimius/`.
+4. `references/disciple.md`: a disciple service in any language: its tables, the handler shape, what it never does, the claim endpoints, sharing and pinning.
+5. `references/typescript.md`: the server tree of `@nimling/samna-auth-middleware` for a Node host: installing, authenticating a request, gating an endpoint, listing, column security and the claim writer.
+6. `references/rust.md`: the crate for an axum host: the dependency, the layer and the lookups on `Db`.
+7. The SQL in `samna_auth_middleware/prophet/database` and `samna_auth_middleware/disciple/database` is the truth; the long form design is `samna_auth_middleware/.nimpress/claimius/`.

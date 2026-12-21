@@ -57,7 +57,7 @@ A binary links one role. The prophet holds every app and owns every grant; a dis
 4. A claim, a grant or a binding is written through the builder with that `AccessClaim`; a deployed disciple routes it to the prophet and the answer is upserted locally.
 5. A new row is bound to a claim, or only its creator sees it.
 6. Sharing something publicly is a grant to the anonymous user, never a route option.
-7. Which call when, and everything that must not be done: the `claimius` skill.
+7. Which call when, and everything that must not be done: the `claimius` skill. The same calls in TypeScript and Rust are its `references/typescript.md` and `references/rust.md`.
 
 ## Where each question is answered
 
@@ -84,6 +84,10 @@ A binary links one role. The prophet holds every app and owns every grant; a dis
 | Routed and local writes, debug mode | `.nimpress/claimius/middleware/writes.md` |
 | The pull loop and reading a routed write back | `.nimpress/claimius/middleware/sync.md`, `docs/sync.md` |
 | A disciple end to end: wiring, lifecycle, retention, writes | `.nimpress/disciple.md`, `docs/disciple.md` |
+| Gating an endpoint, listing and column security in a Node host, and installing the package | `.claude/skills/claimius/references/typescript.md`, then `ts/src/server/` |
+| An axum host on the crate | `.claude/skills/claimius/references/rust.md`, then `rust/src/` |
+| A disciple service in any language: its tables, the handler shape, what it never does, claim endpoints, sharing | `.claude/skills/claimius/references/disciple.md` |
+| The browser half: session, fetch, page guards and the Svelte, Vue and React adapters | `.nimpress/guards.md`, then `ts/src/` |
 | A prophet host | `docs/prophet.md` |
 | Machine clients | `docs/clients.md` |
 | A static site, the bff, page guards in the browser, health | `.nimpress/static.md`, `bff.md`, `guards.md`, `health.md` |
@@ -97,5 +101,5 @@ Samna Auth's own pages, its login screen, the `sauth` cli and its api, are at [d
 
 1. The SQL of the two role sets is the truth, then the references of the `claimius` skill, then the pages. Where they disagree, say so and follow the SQL.
 2. The two sets differ: the disciple set has no `app_id` and no `app_object`. Answer for the role in hand, and name it.
-3. A path the `claimius` skill writes as `samna_auth_middleware/...` is that path under the root above.
+3. A path the `claimius` skill writes as `samna_auth_middleware/...` is that path under the root above, and a `references/` path of it is under `.claude/skills/claimius/`.
 4. An answer names the page or the file it came from.
