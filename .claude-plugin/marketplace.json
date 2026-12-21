@@ -1,0 +1,12 @@
+{
+  "name": "sam",
+  "owner": { "name": "nimling" },
+  "description": "Claims, claimius, the Samna Auth Middleware and Samna Auth for Claude Code.",
+  "plugins": [
+    {
+      "name": "sam",
+      "source": "./",
+      "description": "How to work with claims, claimius, the Samna Auth Middleware and Samna Auth: two skills over the design pages and the SQL of the repo."
+    }
+  ]
+}

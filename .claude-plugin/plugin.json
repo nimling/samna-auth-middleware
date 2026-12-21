@@ -1,0 +1,11 @@
+{
+  "name": "sam",
+  "displayName": "Sam",
+  "description": "How to work with claims, claimius, the Samna Auth Middleware and Samna Auth: the intention, the model, how a service connects as a disciple, the access calls a handler makes, and every design page and SQL file of the repo on disk.",
+  "author": { "name": "nimling" },
+  "homepage": "https://developer.samna.io/solutions/samna-auth/",
+  "repository": "https://github.com/nimling/samna-auth-middleware",
+  "license": "Apache-2.0",
+  "keywords": ["samna-auth", "claimius", "claims", "access-control", "authorization", "oauth", "oidc", "postgres", "go", "echo"],
+  "skills": ["./.claude/skills/sam", "./.claude/skills/claimius"]
+}
