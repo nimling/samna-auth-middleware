@@ -12,31 +12,12 @@ go get github.com/nimling/samna-auth-middleware/v2
 
 ## Sam, the Claude Code plugin
 
-The `sam` plugin gives Claude Code everything this repo knows about working with claims, claimius, the middleware and [Samna Auth](https://developer.samna.io/solutions/samna-auth/), and the intention behind them. It installs from this repo:
+How to work with claims, claimius, this middleware and [Samna Auth](https://developer.samna.io/solutions/samna-auth/), as two skills for Claude Code:
 
 ```
 /plugin marketplace add nimling/samna-auth-middleware
 /plugin install sam@sam
 ```
-
-It adds two skills and no server:
-
-| Skill | Use it for |
-|---|---|
-| `sam:sam` | What a claim, a grant, a binding, a deny and a level are, why access is answered from the service's own Postgres, how a service connects to Samna Auth as a disciple, and which page answers a question |
-| `sam:claimius` | Writing or reviewing code that reads, writes or checks access through `claimius`: the function surface of both role sets, the access calls in Go, TypeScript and Rust, gating an endpoint, column security, the SQL patterns and the changes that must stop for confirmation |
-
-The plugin is this repo, so the skills read the same files you do and nothing is copied:
-
-| Knowledge | Where |
-|---|---|
-| Claimius in plain words, then the model with its math and measured costs | [.nimpress/claimius/plain.md](.nimpress/claimius/plain.md), [.nimpress/claimius/index.md](.nimpress/claimius/index.md) |
-| The middleware, access, a disciple end to end | [.nimpress/index.md](.nimpress/index.md), [.nimpress/access.md](.nimpress/access.md), [.nimpress/disciple.md](.nimpress/disciple.md) |
-| The Go host guides | [docs/](docs) |
-| The schema itself | [prophet/database](prophet/database), [disciple/database](disciple/database) |
-| Samna Auth: login, apps, machine clients and the `sauth` cli | [developer.samna.io/solutions/samna-auth](https://developer.samna.io/solutions/samna-auth/) |
-
-The plugin follows the default branch, so `/plugin marketplace update sam` brings the skills and the pages of the latest release.
 
 ## The two roles
 

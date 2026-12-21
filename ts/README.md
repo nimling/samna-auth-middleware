@@ -242,12 +242,10 @@ vite.middlewares.use('/api', (req, res) => res.end(sessionOf(req)!.userId))
 
 9. The tests sit beside the modules as `src/server/*.test.ts`. `SAUTH_DBTEST=disciple pnpm test` also runs `src/server/dbtest.test.ts` against the `PG*` of a `bash scripts/db.sh disciple` database, which `just test-ts` builds and removes.
 
-## Build and publish
+## Build
 
 ```bash
 pnpm install
 pnpm build
 pnpm test
 ```
-
-The repo's GitHub Actions workflow `typescript-publish.yml` builds and ships this package to GitHub Packages when a `v*` tag is pushed. The Go release workflow handles the Go module independently.
