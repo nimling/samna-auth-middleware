@@ -14,7 +14,7 @@ const consentState = {
 function stubFetch(state: unknown = consentState): Call[] {
   const calls: Call[] = []
   globalThis.fetch = vi.fn(async (url: unknown, init?: RequestInit) => {
-    calls.push({ url, init })
+    if (!String(url).endsWith('/analytics')) calls.push({ url, init })
     return new Response(JSON.stringify({ data: state }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' }
@@ -112,7 +112,7 @@ describe('a decision', () => {
   it('keeps the sheet open when the decision is not saved', async () => {
     const calls: Call[] = []
     globalThis.fetch = vi.fn(async (url: unknown, init?: RequestInit) => {
-      calls.push({ url, init })
+      if (!String(url).endsWith('/analytics')) calls.push({ url, init })
       if (init?.method === 'POST') return new Response('{}', { status: 502 })
       return new Response(JSON.stringify({ data: consentState }), {
         status: 200,

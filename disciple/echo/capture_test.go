@@ -87,6 +87,91 @@ func postBatch(t *testing.T) *logRecorder {
 	return recorder
 }
 
+const countBody = `{"context":{"referrer":"https://search.example/q?term=private"},"events":[{"type":"view","path":"/users/4b9c1f0e-6a43-4a0f-9a55-1f2b3c4d5e6f/abcdefghijklmnopqrstuvwxyz0123456789/edit?token=secret&utm_source=mail&utm_medium=email&utm_campaign=june&q=name#part","payload":{"title":"Private"},"occurred_at":1764500000000},{"type":"click","path":"/home"}]}`
+
+func postCountBatch(t *testing.T, body string, header http.Header) (*logRecorder, *httptest.ResponseRecorder) {
+	t.Helper()
+	recorder := &logRecorder{}
+	previous := global.GetLoggerProvider()
+	global.SetLoggerProvider(recorder)
+	t.Cleanup(func() { global.SetLoggerProvider(previous) })
+
+	req := httptest.NewRequest(http.MethodPost, "/api/auth/analytics", strings.NewReader(body))
+	req.Header = header.Clone()
+	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+	req.Header.Set("User-Agent", "count-agent")
+	req.AddCookie(&http.Cookie{Name: "sauth_anonymous_id", Value: "from-cookie"})
+	rec := httptest.NewRecorder()
+	if err := saecho.PostAnalytics(echo.New().NewContext(req, rec)); err != nil {
+		t.Fatalf("handler: %v", err)
+	}
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204", rec.Code)
+	}
+	return recorder, rec
+}
+
+func TestPostAnalyticsCountsAPageViewWithoutConsent(t *testing.T) {
+	consentStub(t, false)
+	recorder, response := postCountBatch(t, countBody, http.Header{})
+	if len(recorder.records) != 1 {
+		t.Fatalf("records = %d, want one count", len(recorder.records))
+	}
+	count := recorder.records[0]
+	if count.scope != "@nimling/samna-auth-middleware/analytics" {
+		t.Fatalf("scope = %q", count.scope)
+	}
+	want := map[string]string{
+		"event.name": "count",
+		"url.path":   "/users/:id/:id/edit",
+		"url.query":  "utm_campaign=june&utm_medium=email&utm_source=mail",
+		"referrer":   "search.example",
+	}
+	for key, value := range want {
+		if got := attributeOf(count.record, key); got != value {
+			t.Fatalf("%s = %q, want %q", key, got, value)
+		}
+	}
+	allowed := map[string]bool{"user.hash": true, "samna.root_id": true, "samna.owner_id": true}
+	count.record.WalkAttributes(func(kv attribute.KeyValue) bool {
+		if _, ok := want[string(kv.Key)]; !ok && !allowed[string(kv.Key)] {
+			t.Errorf("attribute %s is not allowed on a count", kv.Key)
+		}
+		return true
+	})
+	if count.record.Body().Emit() != "" {
+		t.Fatalf("body = %v, want none", count.record.Body())
+	}
+	if cookies := response.Header().Values("Set-Cookie"); len(cookies) != 0 {
+		t.Fatalf("Set-Cookie = %v, want none", cookies)
+	}
+}
+
+func TestPostAnalyticsCountsNothingForAnOptedOutVisitor(t *testing.T) {
+	consentStub(t, false)
+	for _, name := range []string{"DNT", "Sec-GPC"} {
+		header := http.Header{}
+		header.Set(name, "1")
+		recorder, _ := postCountBatch(t, countBody, header)
+		if len(recorder.records) != 0 {
+			t.Fatalf("%s: records = %d, want none", name, len(recorder.records))
+		}
+	}
+}
+
+func TestPostAnalyticsCountsNothingWithConsent(t *testing.T) {
+	consentStub(t, true)
+	body := `{"anonymous_id":"anon","session_key":"s-1","events":[{"type":"view","path":"/home"}]}`
+	recorder, _ := postCountBatch(t, body, http.Header{})
+	names := []string{}
+	for _, r := range recorder.records {
+		names = append(names, attributeOf(r.record, "event.name"))
+	}
+	if strings.Join(names, ",") != "session.start,view" {
+		t.Fatalf("events = %v, want session.start and view", names)
+	}
+}
+
 func attributeOf(record log.Record, key string) string {
 	var out string
 	record.WalkAttributes(func(kv attribute.KeyValue) bool {

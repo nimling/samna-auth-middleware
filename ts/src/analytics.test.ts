@@ -99,7 +99,8 @@ describe('postConsent', () => {
     const { configureAnalytics, postConsent } = await import('./analytics')
     await configureAnalytics({ endpoint: '/api' })
     await postConsent({ necessary: false, preferences: false, analytics: true, marketing: false })
-    const body = JSON.parse(String(calls[1].init?.body))
+    const write = calls.find((c) => String(c.url).endsWith('/consent') && c.init?.method === 'POST')
+    const body = JSON.parse(String(write?.init?.body))
     expect(body.categories.necessary).toBe(true)
     expect(body.categories.analytics).toBe(true)
     expect(body.anonymous_id).toBe('anon-1')
@@ -145,6 +146,37 @@ describe('flush', () => {
     flush()
     const ingest = calls.map((c) => String(c.url)).filter((u) => u.endsWith('/api/analytics'))
     expect(ingest).toContain('https://nim.io/api/analytics')
+  })
+})
+
+describe('count', () => {
+  it('posts page views without consent and stores nothing on the device', async () => {
+    stubBrowser()
+    const writes: string[] = []
+    const store = { getItem: () => null, setItem: (k: string) => void writes.push(k), removeItem: () => {} }
+    Object.assign(window, { localStorage: store, sessionStorage: store })
+    Object.assign(document, { referrer: 'https://search.example/q' })
+    const calls = stubFetch(() => envelope({ ...consentState, decided: false }))
+    const { configureAnalytics, postView } = await import('./analytics')
+    await configureAnalytics({ endpoint: '/api' })
+    postView('/service/cloud?utm_source=mail')
+    const posts = calls.filter((c) => String(c.url) === 'https://nim.io/api/analytics')
+    expect(posts.map((c) => c.init?.credentials)).toEqual(['omit', 'omit'])
+    const bodies = posts.map((c) => JSON.parse(String(c.init?.body)))
+    expect(bodies.map((b) => b.events[0].path)).toEqual(['/', '/service/cloud?utm_source=mail'])
+    expect(bodies.map((b) => b.context.referrer)).toEqual(['https://search.example/q', undefined])
+    expect(bodies.every((b) => b.anonymous_id === undefined && b.session_key === undefined)).toBe(true)
+    expect(writes).toEqual([])
+    expect(document.cookie).toBe('')
+  })
+
+  it('posts nothing while the consent state is unknown', async () => {
+    stubBrowser()
+    const calls = stubFetch(() => new Response('nope', { status: 500 }))
+    const { configureAnalytics, postView } = await import('./analytics')
+    await configureAnalytics({ endpoint: '/api' })
+    postView('/service/unknown')
+    expect(calls.length).toBe(1)
   })
 })
 

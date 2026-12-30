@@ -34,15 +34,21 @@ func stampAnonymous(ctx *echo.Context, db *shared.DB, anonymousID string) {
 	if db.Prophet {
 		return
 	}
+	if hash, ok := DailyHash(ctx, db, anonymousID); ok {
+		trace.SpanFromContext(ctx.Request().Context()).SetAttributes(semconv.UserHashKey.String(hash))
+	}
+}
+
+func DailyHash(ctx *echo.Context, db *shared.DB, value string) (string, bool) {
 	app, err := db.GetApp(ctx.Request().Context())
 	if err != nil {
-		return
+		return "", false
 	}
 	seed, err := hex.DecodeString(app.PrivateSeed)
-	if err != nil {
-		return
+	if err != nil || len(seed) == 0 {
+		return "", false
 	}
 	mac := hmac.New(sha256.New, seed)
-	mac.Write([]byte(time.Now().UTC().Format(time.DateOnly) + "|" + networkPrefix(ctx).String() + "|" + anonymousID))
-	trace.SpanFromContext(ctx.Request().Context()).SetAttributes(semconv.UserHashKey.String(hex.EncodeToString(mac.Sum(nil))))
+	mac.Write([]byte(time.Now().UTC().Format(time.DateOnly) + "|" + networkPrefix(ctx).String() + "|" + value))
+	return hex.EncodeToString(mac.Sum(nil)), true
 }

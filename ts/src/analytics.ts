@@ -125,6 +125,7 @@ const captured = new Set<string>()
 const captureSettleMs = 2000
 let worker: Worker | null = null
 let started = false
+let viewed = false
 let detach: Array<() => void> = []
 
 function csrfHeaders(): Record<string, string> {
@@ -422,8 +423,27 @@ function scheduleCapture(path: string): void {
   }, captureSettleMs)
 }
 
+function postCount(path: string): void {
+  const referrer = viewed ? undefined : document.referrer
+  viewed = true
+  try {
+    fetch(ingestUrl(), {
+      method: 'POST',
+      body: JSON.stringify({ context: { referrer }, events: [{ type: 'view', path, occurred_at: Date.now() }] }),
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'omit',
+      keepalive: true
+    }).catch(() => {})
+  } catch {}
+}
+
 export function postView(path?: string, title?: string): void {
   const here = path ?? location.pathname + location.search
+  if (!started) {
+    if (consent && consent.categories?.analytics !== true) postCount(here)
+    return
+  }
+  viewed = true
   push('view', { path: here, title: title ?? document.title })
   scheduleCapture(here)
 }
@@ -518,12 +538,13 @@ function applyConsent(state: ConsentState): void {
   consent = state
   if (state.anonymous_id) {
     anonymousId = state.anonymous_id
-    writeStore(ANONYMOUS_ID_STORAGE, anonymousId)
+    if (state.decided || state.categories?.analytics) writeStore(ANONYMOUS_ID_STORAGE, anonymousId)
   }
   if (state.categories?.analytics) {
     start()
   } else {
     stopAnalytics()
+    if (!viewed) postView()
   }
   config.onConsent?.(state)
 }

@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/nimling/nimtel"
@@ -12,6 +15,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/log/global"
+	semconv "go.opentelemetry.io/otel/semconv/v1.45.0"
 
 	"github.com/nimling/samna-auth-middleware/v2/shared"
 )
@@ -20,7 +24,13 @@ const (
 	scopeName    = "@nimling/samna-auth-middleware/analytics"
 	eventCapture = "capture"
 	eventStart   = "session.start"
+	eventCount   = "count"
+
+	segmentRunesMax = 32
+	segmentID       = ":id"
 )
+
+var countedQueryKeys = []string{"utm_source", "utm_medium", "utm_campaign"}
 
 func PostSession(ctx context.Context, db *shared.DB, appOwnerID uuid.UUID, anonymousID, sessionKey string, context_ json.RawMessage, userID *uuid.UUID, userAgent string) {
 	attrs := visitAttributes(ctx, db, appOwnerID, anonymousID, sessionKey, userID, userAgent)
@@ -31,6 +41,47 @@ func PostSession(ctx context.Context, db *shared.DB, appOwnerID uuid.UUID, anony
 		}
 	}
 	emit(ctx, eventStart, time.Now(), attrs, attribute.Value{})
+}
+
+func Count(ctx context.Context, db *shared.DB, appOwnerID uuid.UUID, path, referrer, userHash string) {
+	page, err := url.Parse(path)
+	if err != nil || page.Path == "" {
+		return
+	}
+	attrs := []attribute.KeyValue{attribute.String("url.path", countedPath(page.Path))}
+	if query := countedQuery(page.Query()); query != "" {
+		attrs = append(attrs, attribute.String("url.query", query))
+	}
+	if source, err := url.Parse(referrer); err == nil && source.Hostname() != "" {
+		attrs = append(attrs, attribute.String("referrer", source.Hostname()))
+	}
+	if userHash != "" {
+		attrs = append(attrs, semconv.UserHashKey.String(userHash))
+	}
+	if root, owner := getOrganization(ctx, db, appOwnerID, nil); owner != uuid.Nil {
+		attrs = append(attrs, attribute.String(nimtel.RootKey, root.String()), attribute.String(nimtel.OwnerKey, owner.String()))
+	}
+	emit(context.Background(), eventCount, time.Now(), attrs, attribute.Value{})
+}
+
+func countedPath(path string) string {
+	segments := strings.Split(path, "/")
+	for i, segment := range segments {
+		if uuid.Validate(segment) == nil || utf8.RuneCountInString(segment) > segmentRunesMax {
+			segments[i] = segmentID
+		}
+	}
+	return strings.Join(segments, "/")
+}
+
+func countedQuery(query url.Values) string {
+	kept := url.Values{}
+	for _, key := range countedQueryKeys {
+		if value := query.Get(key); value != "" {
+			kept.Set(key, value)
+		}
+	}
+	return kept.Encode()
 }
 
 func Post(ctx context.Context, db *shared.DB, appOwnerID uuid.UUID, anonymousID, sessionKey string, userID *uuid.UUID, userAgent string, events []shared.AnalyticsEventInput) {
