@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
+	"github.com/nimling/samna-auth-middleware/v2/pkg/errorsx"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/respond"
 
 	sdb "github.com/nimling/samna-auth-middleware/v2/prophet/sdb"
@@ -33,6 +34,9 @@ func PutProfileItem(ctx *echo.Context) error {
 	if err := body.Validate(); err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
 	}
+	if _, err := getUser(ctx, body.UserID, true); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
+	}
 	profile, err := sdb.PutProfileItem(ctx.Request().Context(), appID, body)
 	if err != nil {
 		return respondProfileError(ctx, err)
@@ -48,6 +52,9 @@ func DeleteProfileItem(ctx *echo.Context) error {
 	}
 	if err := body.Validate(); err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
+	}
+	if _, err := getUser(ctx, body.UserID, true); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
 	profile, err := sdb.DeleteProfileItem(ctx.Request().Context(), appID, body)
 	if err != nil {
@@ -84,6 +91,9 @@ func PutUserName(ctx *echo.Context) error {
 	}
 	if err := body.Validate(); err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
+	}
+	if _, err := getUser(ctx, body.UserID, true); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
 	reserved, err := sdb.PutUserName(ctx.Request().Context(), body)
 	if err != nil {

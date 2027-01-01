@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
+	"github.com/nimling/samna-auth-middleware/v2/pkg/errorsx"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/respond"
 	sdb "github.com/nimling/samna-auth-middleware/v2/prophet/sdb"
 	"github.com/nimling/samna-auth-middleware/v2/utils"
@@ -83,6 +84,10 @@ func PostClient(ctx *echo.Context) error {
 	}
 	if err := client.ValidatePost(); err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
+	}
+
+	if err := getOrganizationScope(ctx, client.OwnerID); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
 
 	secretBytes := make([]byte, 32)
@@ -311,6 +316,10 @@ func PostClientClaim(ctx *echo.Context) error {
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
 	}
 
+	if err := getClaimScope(ctx, userClaim.ClaimID); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
+	}
+
 	_, err = sdb.Instance().NewInsert().
 		Model(userClaim).
 		Returning("*").
@@ -353,6 +362,10 @@ func DeleteClientClaim(ctx *echo.Context) error {
 		}
 		ctx.Logger().Error(err.Error())
 		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
+	}
+
+	if err := getClaimScope(ctx, claimID); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
 
 	var userClaim UserClaim

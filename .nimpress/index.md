@@ -97,6 +97,7 @@ The middleware reads every `SAUTH_` variable itself; `sdb.Init` loads the config
 | `SAUTH_DEBUG_INITIATE_APPS` | disciple | `<slug>=<origin>,...`, the Initiate apps a debug disciple serves in place of the ones the prophet lists |
 | `SAUTH_RATE_LIMIT` | both | Requests the anonymous user, a code outside the cookie and the cli routes may make per period from one address and anonymous cookie, default 60 |
 | `SAUTH_RATE_PERIOD` | both | The period of that limit as a Go duration, default `1m` |
+| `SAUTH_PAGE_LIMIT` | both | The largest page a `limit` may ask for; a larger `limit` is cut to it, unset means no maximum |
 | `SAUTH_RETENTION` | both | One JSON object: days per table or per kind (`audit_days`, `analytics_event_days`, ...) and size per kind or for all (`token_size_mb`, `size_mb`); lenient defaults, the app's settings override it, 0 days leaves a table alone |
 | `SAUTH_DEBUG_PRIVATE_SEED` | disciple | The app seed a debug disciple encrypts local secrets with and `SamnaSecret.Resolve` opens them with; a deployed disciple fetches its seed from `GET /sam/app` and holds it in memory |
 | `SAUTH_MASTER_KEY` | prophet | 32 random bytes in base64 every stored `private_key` and `private_seed` is wrapped under; the prophet refuses to start without it, and a peer prophet mirroring an app holds the same one |

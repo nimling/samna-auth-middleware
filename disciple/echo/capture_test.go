@@ -74,7 +74,7 @@ func postBatch(t *testing.T) *logRecorder {
 	global.SetLoggerProvider(recorder)
 	t.Cleanup(func() { global.SetLoggerProvider(previous) })
 
-	body := `{"anonymous_id":"anon","session_key":"s-1","context":{"referrer":"https://example.com"},"events":[{"type":"click","path":"/home","payload":{"page_x":10},"occurred_at":1764500000000}]}`
+	body := `{"anonymous_id":"anon","session_key":"s-1","context":{"referrer":"https://example.com","anonymous_id":"spoof","session.id":"spoof"},"events":[{"type":"click","path":"/home","payload":{"page_x":10},"occurred_at":1764500000000}]}`
 	req := httptest.NewRequest(http.MethodPost, "/api/auth/analytics", strings.NewReader(body))
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
 	rec := httptest.NewRecorder()

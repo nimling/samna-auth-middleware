@@ -36,8 +36,14 @@ func PostSession(ctx context.Context, db *shared.DB, appOwnerID uuid.UUID, anony
 	attrs := visitAttributes(ctx, db, appOwnerID, anonymousID, sessionKey, userID, userAgent)
 	var fields map[string]any
 	if len(context_) > 0 && json.Unmarshal(context_, &fields) == nil {
+		held := make(map[attribute.Key]bool, len(attrs))
+		for _, attr := range attrs {
+			held[attr.Key] = true
+		}
 		for k, v := range fields {
-			attrs = append(attrs, attribute.KeyValue{Key: attribute.Key(k), Value: value(v)})
+			if !held[attribute.Key(k)] {
+				attrs = append(attrs, attribute.KeyValue{Key: attribute.Key(k), Value: value(v)})
+			}
 		}
 	}
 	emit(ctx, eventStart, time.Now(), attrs, attribute.Value{})

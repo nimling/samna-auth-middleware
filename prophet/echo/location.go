@@ -79,9 +79,23 @@ func GetLocationAssets(ctx *echo.Context) error {
 }
 
 func GetLocationClaims(ctx *echo.Context) error {
+	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	locationID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
+	}
+	linked, err := sdb.Instance().NewSelect().
+		Model((*Location)(nil)).
+		Where("?TableAlias.id = ?", locationID).
+		Where("claimius.app_has_object(?, 'claimius.location', ?TableAlias.id)", appID).
+		Where("?TableAlias.sa_deleted_at IS NULL").
+		Exists(ctx.Request().Context())
+	if err != nil {
+		ctx.Logger().Error(fmt.Sprintf("GetLocationClaims: %v", err))
+		return respond.Error(ctx, http.StatusInternalServerError, "Internal server error")
+	}
+	if !linked {
+		return respond.Error(ctx, http.StatusNotFound, "")
 	}
 
 	claims := make([]Claim, 0)
@@ -89,6 +103,7 @@ func GetLocationClaims(ctx *echo.Context) error {
 		Model(&claims).
 		ExcludeColumn("sa_deleted_at").
 		Where("claim.sa_deleted_at IS NULL").
+		Where("claimius.app_has_object(?, 'claimius.organization', claim.sa_owner_id)", appID).
 		Where(`claim.id IN (SELECT claim_id FROM claimius.claim_object WHERE object_id = ? AND object_type = ? AND sa_deleted_at IS NULL)`, locationID, OBJECT_TYPE_LOCATION).
 		Scan(ctx.Request().Context()); err != nil {
 		ctx.Logger().Error(fmt.Sprintf("GetLocationClaims: %v", err))
@@ -104,6 +119,9 @@ func PostLocation(ctx *echo.Context) error {
 	}
 	if err := loc.ValidatePost(); err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
+	}
+	if err := getOrganizationScope(ctx, loc.OwnerID); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
 	created, err := postLocation(ctx, *loc)
 	if err != nil {

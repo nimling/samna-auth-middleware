@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
+	"github.com/nimling/samna-auth-middleware/v2/pkg/errorsx"
 	"github.com/nimling/samna-auth-middleware/v2/pkg/respond"
 	sdb "github.com/nimling/samna-auth-middleware/v2/prophet/sdb"
 	"github.com/nimling/samna-auth-middleware/v2/shared"
@@ -46,6 +47,9 @@ func PostCode(ctx *echo.Context) error {
 	}
 	if body.ClaimID == uuid.Nil || body.UserID == uuid.Nil || body.Hash == "" {
 		return respond.Error(ctx, http.StatusBadRequest, "claim_id, user_id and hash are required")
+	}
+	if err := getClaimScope(ctx, body.ClaimID); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
 	raw, err := sdb.PostCode(ctx.Request().Context(), appID, body)
 	if err != nil {

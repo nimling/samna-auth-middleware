@@ -109,7 +109,7 @@ func GetUser(ctx *echo.Context) error {
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
 	}
 
-	user, err := getUser(ctx, userID)
+	user, err := getUser(ctx, userID, false)
 	if err != nil {
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
@@ -121,6 +121,9 @@ func GetUserAssets(ctx *echo.Context) error {
 	id, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "")
+	}
+	if _, err := getUser(ctx, id, false); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
 
 	var objectAssets []ObjectAsset
@@ -159,6 +162,10 @@ func GetUserClaims(ctx *echo.Context) error {
 	if err != nil {
 		ctx.Logger().Warn(fmt.Sprintf("Invalid user ID param: %v", err))
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
+	}
+
+	if _, err := getUser(ctx, userID, false); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
 
 	claims, count, err := getUserClaims(ctx, userID, respond.PaginationQuery(ctx))
@@ -261,6 +268,17 @@ func PostUser(ctx *echo.Context) error {
 		return respond.Error(ctx, http.StatusBadRequest, "email required")
 	}
 
+	if req.ClaimID != nil {
+		if err := getClaimScope(ctx, *req.ClaimID); err != nil {
+			return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
+		}
+		if req.CreatedBy != nil && forwardedUser(ctx) != nil {
+			if err := getActorGrant(ctx, req.CreatedBy); err != nil {
+				return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
+			}
+		}
+	}
+
 	userName := ""
 	if req.UserName != nil {
 		userName = *req.UserName
@@ -301,6 +319,9 @@ func PutUser(ctx *echo.Context) error {
 	}
 	updUser.UserID = userID
 
+	if _, err := getUser(ctx, userID, true); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
+	}
 	ac, err := getAccess(ctx, userID, shared.OBJECT_TYPE_USER, shared.ACCESS_OWNER)
 	if err != nil {
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
@@ -319,6 +340,9 @@ func DeleteUser(ctx *echo.Context) error {
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
 	}
 
+	if _, err := getUser(ctx, userID, true); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
+	}
 	ac, err := getAccess(ctx, userID, shared.OBJECT_TYPE_USER, shared.ACCESS_OWNER)
 	if err != nil {
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
@@ -507,6 +531,17 @@ func PostUserGuest(ctx *echo.Context) error {
 	if req.CreatedBy == nil || *req.CreatedBy == uuid.Nil {
 		return respond.Error(ctx, http.StatusBadRequest, "created_by is required")
 	}
+	if err := getOrganizationScope(ctx, *req.OwnerID); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
+	}
+	if err := getClaimScope(ctx, *req.ClaimID); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
+	}
+	if forwardedUser(ctx) != nil {
+		if err := getActorGrant(ctx, req.CreatedBy); err != nil {
+			return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
+		}
+	}
 	raw, err := json.Marshal(req.User)
 	if err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
@@ -552,12 +587,15 @@ func PostUserGuest(ctx *echo.Context) error {
 	return respond.JSON(ctx, status, result.SamnaUser, 1)
 }
 
-func getUser(ctx *echo.Context, userID uuid.UUID) (*SamnaUser, error) {
+func getUser(ctx *echo.Context, userID uuid.UUID, unclaimed bool) (*SamnaUser, error) {
+	appID, _ := ctx.Get("app_id").(uuid.UUID)
 
 	var user SamnaUser
 	err := sdb.Instance().
 		NewSelect().
 		Where("user_id = ?", userID).
+		Where("(? IN (SELECT claimius.apps_for_object(?, user_id)) OR (? AND NOT EXISTS (SELECT 1 FROM claimius.apps_for_object(?, user_id))))",
+			appID, OBJECT_TYPE_USER, unclaimed, OBJECT_TYPE_USER).
 		Where("sa_deleted_at IS NULL").
 		Model(&user).
 		ExcludeColumn("sa_deleted_at").
@@ -595,6 +633,7 @@ func getUserConnections(ctx *echo.Context, userID uuid.UUID) ([]*SamnaUser, erro
 }
 
 func getUserClaims(ctx *echo.Context, userID uuid.UUID, paginate func(*bun.SelectQuery) *bun.SelectQuery) ([]Claim, int, error) {
+	appID, _ := ctx.Get("app_id").(uuid.UUID)
 	claims := make([]Claim, 0)
 	query := sdb.Instance().
 		NewSelect().
@@ -604,6 +643,7 @@ func getUserClaims(ctx *echo.Context, userID uuid.UUID, paginate func(*bun.Selec
 		Relation("ClaimObjects").
 		Relation("ClaimUsers").
 		Where("claim.sa_deleted_at IS NULL").
+		Where("claimius.app_has_object(?, 'claimius.organization', claim.sa_owner_id)", appID).
 		Where("EXISTS (SELECT 1 FROM claimius.user_claim uc WHERE uc.claim_id = claim.id AND uc.user_id = ? AND uc.sa_deleted_at IS NULL)", userID)
 
 	count, err := query.Count(ctx.Request().Context())
@@ -774,6 +814,17 @@ func insertOrganizationUser(ctx *echo.Context, createdBy, ownerID, claimID *uuid
 	}
 	if ownerID == nil || claimID == nil {
 		return nil, http.StatusBadRequest, errors.New("claim_id and owner_id are required")
+	}
+	if err := getOrganizationScope(ctx, *ownerID); err != nil {
+		return nil, errorsx.ErrToHttpCode(err), err
+	}
+	if err := getClaimScope(ctx, *claimID); err != nil {
+		return nil, errorsx.ErrToHttpCode(err), err
+	}
+	if forwardedUser(ctx) != nil {
+		if err := getActorGrant(ctx, createdBy); err != nil {
+			return nil, errorsx.ErrToHttpCode(err), err
+		}
 	}
 	raw, err := json.Marshal(user)
 	if err != nil {

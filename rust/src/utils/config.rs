@@ -19,6 +19,7 @@ pub struct Config {
     pub replica_dsn: String,
     pub rate_limit: String,
     pub rate_period: String,
+    pub page_limit: String,
 
     pub issuer: String,
     pub token_url: Option<Url>,
@@ -61,6 +62,7 @@ pub fn cfg() -> Config {
         replica_dsn: env("SAUTH_REPLICA_DSN"),
         rate_limit: env("SAUTH_RATE_LIMIT"),
         rate_period: env("SAUTH_RATE_PERIOD"),
+        page_limit: env("SAUTH_PAGE_LIMIT"),
         issuer: held.issuer,
         token_url: held.token_url,
         jwks_url: held.jwks_url,

@@ -21,6 +21,7 @@ type Config struct {
 	ReplicaDSN        string
 	RateLimit         string
 	RatePeriod        string
+	PageLimit         string
 
 	Issuer       string
 	TokenURL     url.URL
@@ -46,6 +47,7 @@ func loadConfig() {
 	cfg.ReplicaDSN = os.Getenv("SAUTH_REPLICA_DSN")
 	cfg.RateLimit = os.Getenv("SAUTH_RATE_LIMIT")
 	cfg.RatePeriod = os.Getenv("SAUTH_RATE_PERIOD")
+	cfg.PageLimit = os.Getenv("SAUTH_PAGE_LIMIT")
 }
 
 func Cfg() *Config {

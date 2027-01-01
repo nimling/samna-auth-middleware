@@ -222,6 +222,12 @@ pub fn init_pagination(
             "DESC".to_string()
         };
     }
+    if let Ok(limit) = crate::utils::cfg().page_limit.parse::<i64>()
+        && limit > 0
+        && pagination.limit > limit
+    {
+        pagination.limit = limit;
+    }
     Ok(pagination)
 }
 

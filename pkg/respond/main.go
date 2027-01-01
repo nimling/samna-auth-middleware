@@ -12,6 +12,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/labstack/echo/v5"
+	"github.com/nimling/samna-auth-middleware/v2/utils"
 	"github.com/uptrace/bun"
 )
 
@@ -243,6 +244,10 @@ func InitPagination(ctx *echo.Context, limit *int, column *string) error {
 		} else {
 			pagination.Order = "DESC"
 		}
+	}
+
+	if limit, err := strconv.Atoi(utils.Cfg().PageLimit); err == nil && limit > 0 && pagination.Limit > limit {
+		pagination.Limit = limit
 	}
 
 	ctx.Set("pagination", pagination)

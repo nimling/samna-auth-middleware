@@ -113,6 +113,9 @@ func readClientCredentials(ctx *echo.Context) (string, string) {
 			}
 		}
 	}
+	if strings.HasPrefix(ctx.Request().Header.Get(echo.HeaderContentType), echo.MIMEMultipartForm) {
+		return ctx.QueryParam("client_id"), ctx.QueryParam("client_secret")
+	}
 	return ctx.FormValue("client_id"), ctx.FormValue("client_secret")
 }
 
