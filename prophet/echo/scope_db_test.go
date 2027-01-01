@@ -266,6 +266,15 @@ func TestAnUnlinkedAppNeverReachesAClaim(t *testing.T) {
 		{name: "object binding delete", handler: pecho.DeleteClaimObject, method: http.MethodDelete, params: bindingParams, actor: grantUser, status: http.StatusOK,
 			done: `SELECT sa_deleted_at IS NOT NULL FROM claimius.claim_object WHERE id = ?`, args: []any{bindingID}},
 	})
+
+	spare := postScopeClaim(t, f.org, 4)
+	claimParams := echo.PathValues{{Name: "id", Value: spare.String()}}
+	runScopeCalls(t, f.app, []scopeCall{
+		{name: "claim update", handler: pecho.PutClaim, method: http.MethodPatch, params: claimParams, body: `{"description":"scoped"}`, actor: grantUser, status: http.StatusOK,
+			done: `SELECT description IS NOT DISTINCT FROM 'scoped' FROM claimius.claim WHERE id = ?`, args: []any{spare}},
+		{name: "claim delete", handler: pecho.DeleteClaim, method: http.MethodDelete, params: claimParams, actor: grantUser, status: http.StatusOK,
+			done: `SELECT sa_deleted_at IS NOT NULL FROM claimius.claim WHERE id = ?`, args: []any{spare}},
+	})
 }
 
 func TestAnUnlinkedAppNeverGrantsAClientOrWritesACode(t *testing.T) {

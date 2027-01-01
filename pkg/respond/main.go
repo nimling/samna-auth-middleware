@@ -246,7 +246,7 @@ func InitPagination(ctx *echo.Context, limit *int, column *string) error {
 		}
 	}
 
-	if limit, err := strconv.Atoi(utils.Cfg().PageLimit); err == nil && limit > 0 && pagination.Limit > limit {
+	if limit, err := strconv.Atoi(utils.Cfg().PageLimit); err == nil && limit > 0 && (pagination.Limit <= 0 || pagination.Limit > limit) {
 		pagination.Limit = limit
 	}
 

@@ -224,7 +224,7 @@ pub fn init_pagination(
     }
     if let Ok(limit) = crate::utils::cfg().page_limit.parse::<i64>()
         && limit > 0
-        && pagination.limit > limit
+        && (pagination.limit <= 0 || pagination.limit > limit)
     {
         pagination.limit = limit;
     }

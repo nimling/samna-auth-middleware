@@ -130,7 +130,14 @@ func readFeed(config Config, feedPath string) ([]byte, error) {
 		if res.StatusCode != http.StatusOK {
 			return nil, fmt.Errorf("feed responded %d", res.StatusCode)
 		}
-		return io.ReadAll(io.LimitReader(res.Body, feedLimit))
+		feed, err := io.ReadAll(io.LimitReader(res.Body, feedLimit+1))
+		if err != nil {
+			return nil, err
+		}
+		if len(feed) > feedLimit {
+			return nil, fmt.Errorf("feed is larger than %d bytes", feedLimit)
+		}
+		return feed, nil
 	}
 	clean := filepath.Clean(feedPath)
 	return os.ReadFile(filepath.Join(config.StaticDir, clean))

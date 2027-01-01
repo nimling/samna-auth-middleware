@@ -103,8 +103,11 @@ func getOrganizationScope(ctx *echo.Context, organizationID uuid.UUID) error {
 }
 
 func getActorGrant(ctx *echo.Context, grantID *uuid.UUID) error {
+	if grantID == nil {
+		return nil
+	}
 	actor := forwardedUser(ctx)
-	if actor == nil || grantID == nil {
+	if actor == nil {
 		return errorsx.ErrForbidden
 	}
 	var held bool

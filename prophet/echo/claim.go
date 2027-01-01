@@ -122,6 +122,12 @@ func PutClaim(ctx *echo.Context) error {
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
 	}
 	patch.ID = claimID
+	if err := getClaimScope(ctx, claimID); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
+	}
+	if err := getActorGrant(ctx, patch.CreatedBy); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
+	}
 	ac, err := getAccess(ctx, claimID, shared.OBJECT_TYPE_CLAIM, shared.ACCESS_OWNER)
 	if err != nil {
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
@@ -188,6 +194,9 @@ func DeleteClaim(ctx *echo.Context) error {
 	claimID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
+	}
+	if err := getClaimScope(ctx, claimID); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
 	ac, err := getAccess(ctx, claimID, shared.OBJECT_TYPE_CLAIM, shared.ACCESS_OWNER)
 	if err != nil {
@@ -375,9 +384,6 @@ func PostClaimUser(ctx *echo.Context) error {
 	}
 	userClaim.ClaimID = claimID
 	if err := getClaimScope(ctx, claimID); err != nil {
-		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
-	}
-	if _, err := getAccess(ctx, claimID, shared.OBJECT_TYPE_CLAIM, shared.ACCESS_WRITE); err != nil {
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
 	if err := getActorGrant(ctx, userClaim.CreatedBy); err != nil {

@@ -28,6 +28,9 @@ func TestUsageFlushCountsThePairChecked(t *testing.T) {
 		}
 		return used
 	}
+	if _, err := db.ExecContext(ctx, `SELECT count(*) FROM claimius.get_objects(?, 'claimius.organization')`, grantUser); err != nil {
+		t.Fatalf("list: %v", err)
+	}
 	before := pair()
 	db.Usage.Add(grantUser, "claimius.organization", grantRoot)
 	db.Usage.Add(grantUser, "claimius.organization", grantRoot)

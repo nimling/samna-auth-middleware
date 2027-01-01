@@ -2,6 +2,7 @@ package smw
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"math"
@@ -132,6 +133,9 @@ func countRate(rctx context.Context, ctx *echo.Context, feature string, fallback
 			}
 			if app == "" {
 				appID, err := anonymousApp(ctx, db)
+				if errors.Is(err, sql.ErrNoRows) {
+					err = db.NewRaw("SELECT claimius.get_app_id()").Scan(rctx, &appID)
+				}
 				if err != nil {
 					return res, err
 				}

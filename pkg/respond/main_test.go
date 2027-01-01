@@ -24,6 +24,9 @@ func TestThePageLimitCapsTheLimitARequestAsksFor(t *testing.T) {
 	if got := pageLimit(t, "/?limit=1000000000"); got != 200 {
 		t.Fatalf("limit = %d, want the page limit 200", got)
 	}
+	if got := pageLimit(t, "/?limit=0"); got != 200 {
+		t.Fatalf("limit = %d, want the page limit 200 for a limit of 0", got)
+	}
 	if got := pageLimit(t, "/?limit=50"); got != 50 {
 		t.Fatalf("limit = %d, want the 50 asked for", got)
 	}
