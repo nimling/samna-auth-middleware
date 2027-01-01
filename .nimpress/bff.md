@@ -11,6 +11,17 @@ lastUpdated: true
 
 `sauth-bff` is a disciple with no tables of its own. It serves a static build, or proxies a dev server, and puts the login, the session cookies and the access check in front of it, so a site built from markdown can gate pages without a line of server code. Every release attaches it to the GitHub release as `sauth-bff-<os>-<arch>`.
 
+## When to use it
+
+Use `bff` mode when a static build or a dev server needs a login and gated pages, and one process can run in front of it on the site's own host.
+
+Do not use it when:
+
+- the site sits on a host that runs no process, such as GitHub Pages: that is the [static](./static.md) mode;
+- the product has a backend of its own: it embeds the middleware and logs in with the `code` connection, see [Login shapes](./claimius/apps.md#login-shapes).
+
+The binary serves every file under `SAUTH_BFF_STATIC_DIR` to whoever passes the gate, so that folder holds the built site and nothing else.
+
 ## Configuration
 
 The binary reads the disciple variables `sdb.Init` reads, listed under [Configuration](./index.md#configuration), and four of its own.
