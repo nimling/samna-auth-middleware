@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -33,6 +34,14 @@ type Config struct {
 	BasePath    string
 	StaticDir   string
 	ProxyTarget string
+}
+
+func SitePath(staticDir, requestPath string) string {
+	filePath := filepath.Join(staticDir, filepath.FromSlash(path.Clean("/"+requestPath)))
+	if _, err := os.Stat(filePath); err != nil {
+		return filepath.Join(staticDir, "index.html")
+	}
+	return filePath
 }
 
 func ConfigFromEnv() Config {
@@ -88,11 +97,7 @@ func Serve(ctx context.Context, config Config) error {
 	} else {
 		staticDir := config.StaticDir
 		e.GET("/*", func(c *echo.Context) error {
-			filePath := staticDir + c.Request().URL.Path
-			if _, statErr := os.Stat(filePath); statErr == nil {
-				return c.File(filePath)
-			}
-			return c.File(staticDir + "/index.html")
+			return c.File(SitePath(staticDir, c.Request().URL.Path))
 		}, siteGate)
 	}
 
