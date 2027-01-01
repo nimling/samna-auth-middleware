@@ -89,6 +89,9 @@ func PostClient(ctx *echo.Context) error {
 	if err := getOrganizationScope(ctx, client.OwnerID); err != nil {
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
+	if err := getActorGrant(ctx, client.CreatedBy); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
+	}
 
 	secretBytes := make([]byte, 32)
 	if _, err := rand.Read(secretBytes); err != nil {
@@ -317,6 +320,12 @@ func PostClientClaim(ctx *echo.Context) error {
 	}
 
 	if err := getClaimScope(ctx, userClaim.ClaimID); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
+	}
+	if userClaim.CreatedBy == nil {
+		return respond.Error(ctx, http.StatusBadRequest, "created_by is required")
+	}
+	if err := getActorGrant(ctx, userClaim.CreatedBy); err != nil {
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
 

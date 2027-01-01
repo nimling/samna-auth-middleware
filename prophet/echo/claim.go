@@ -383,6 +383,9 @@ func PostClaimUser(ctx *echo.Context) error {
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
 	}
 	userClaim.ClaimID = claimID
+	if userClaim.CreatedBy == nil {
+		return respond.Error(ctx, http.StatusBadRequest, "created_by is required")
+	}
 	if err := getClaimScope(ctx, claimID); err != nil {
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}

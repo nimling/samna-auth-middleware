@@ -123,6 +123,9 @@ func PostLocation(ctx *echo.Context) error {
 	if err := getOrganizationScope(ctx, loc.OwnerID); err != nil {
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
+	if err := getActorGrant(ctx, loc.CreatedBy); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
+	}
 	created, err := postLocation(ctx, *loc)
 	if err != nil {
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), err.Error())

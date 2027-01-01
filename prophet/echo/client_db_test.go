@@ -20,6 +20,7 @@ func getClientGrantStatus(handler echo.HandlerFunc, method string, appID uuid.UU
 	e := echo.New()
 	req := httptest.NewRequest(method, "/", strings.NewReader(body))
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+	req.Header.Set("SAuth-Forwarded-User", grantUser.String())
 	rec := httptest.NewRecorder()
 	ctx := e.NewContext(req, rec)
 	params := echo.PathValues{}
@@ -28,6 +29,7 @@ func getClientGrantStatus(handler echo.HandlerFunc, method string, appID uuid.UU
 	}
 	ctx.SetPathValues(params)
 	ctx.Set("app_id", appID)
+	ctx.Set("app_secret", "gotest")
 	ctx.Set("request_id", uuid.New())
 	_ = handler(ctx)
 	return rec.Code, rec.Body.String()
