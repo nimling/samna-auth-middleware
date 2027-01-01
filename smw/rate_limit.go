@@ -131,9 +131,6 @@ func countRate(rctx context.Context, ctx *echo.Context, feature string, fallback
 				app, _ = ctx.Get("app_slug").(string)
 			}
 			if app == "" {
-				app = ctx.Request().Header.Get("SAuth-App-Slug")
-			}
-			if app == "" {
 				appID, err := anonymousApp(ctx, db)
 				if err != nil {
 					return res, err

@@ -20,7 +20,7 @@ Do not use it when:
 - the site sits on a host that runs no process, such as GitHub Pages: that is the [static](./static.md) mode;
 - the product has a backend of its own: it embeds the middleware and logs in with the `code` connection, see [Login shapes](./claimius/apps.md#login-shapes).
 
-The binary serves every file under `SAUTH_BFF_STATIC_DIR` to whoever passes the gate, so that folder holds the built site and nothing else.
+The binary serves every file under `SAUTH_BFF_STATIC_DIR` to whoever passes the gate, so that folder holds the built site and nothing else. It does not start with neither `SAUTH_BFF_STATIC_DIR` nor `SAUTH_BFF_PROXY_TARGET` set.
 
 ## Configuration
 

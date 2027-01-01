@@ -61,6 +61,20 @@ function expandIPv6(address: string): number[] {
   return [...left, ...Array(missing).fill('0'), ...right].map((g) => Number.parseInt(g || '0', 16))
 }
 
+export function trustedProxy(address: string): boolean {
+  const unmapped = address.startsWith('::ffff:') && isIPv4(address.slice(7)) ? address.slice(7) : address
+  if (isIPv4(unmapped)) {
+    const [a, b] = unmapped.split('.').map(Number) as [number, number]
+    return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254)
+  }
+  if (isIPv6(unmapped)) {
+    const groups = expandIPv6(unmapped.split('%')[0]!)
+    const first = groups[0]!
+    return (groups.slice(0, 7).every((g) => g === 0) && groups[7] === 1) || (first & 0xfe00) === 0xfc00 || (first & 0xffc0) === 0xfe80
+  }
+  return false
+}
+
 export function networkPrefix(address: string): string {
   const unmapped = address.startsWith('::ffff:') && isIPv4(address.slice(7)) ? address.slice(7) : address
   if (isIPv4(unmapped)) return `${unmapped}/32`

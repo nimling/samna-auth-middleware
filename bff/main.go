@@ -2,6 +2,7 @@ package bff
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httputil"
@@ -13,6 +14,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v5/middleware"
 	"github.com/nimling/samna-auth-middleware/v2/client"
 	h "github.com/nimling/samna-auth-middleware/v2/disciple/echo"
 	sam "github.com/nimling/samna-auth-middleware/v2/disciple/sam"
@@ -27,7 +29,10 @@ const (
 	SessionPath          = "/session"
 	HeaderXForwardedHost = "X-Forwarded-Host"
 	shutdownTimeout      = 10 * time.Second
+	bodyLimit            = 1 << 20
 )
+
+var ErrorSiteNotConfigured = errors.New("SAUTH_BFF_STATIC_DIR or SAUTH_BFF_PROXY_TARGET must be set")
 
 type Config struct {
 	Port        string
@@ -61,8 +66,12 @@ func ConfigFromEnv() Config {
 }
 
 func Serve(ctx context.Context, config Config) error {
+	if config.StaticDir == "" && config.ProxyTarget == "" {
+		return ErrorSiteNotConfigured
+	}
 	e := echo.New()
 	e.IPExtractor = echo.ExtractIPFromXFFHeader()
+	e.Use(middleware.BodyLimit(bodyLimit))
 
 	if _, err := sdb.Init(e.Logger); err != nil {
 		return err

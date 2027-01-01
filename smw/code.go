@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -85,7 +86,9 @@ func isNavigationGet(ctx *echo.Context) bool {
 }
 
 func respondCodeStripped(ctx *echo.Context) error {
-	return ctx.Redirect(http.StatusSeeOther, ctx.Request().URL.RequestURI())
+	requested := ctx.Request().URL
+	target := url.URL{Path: "/" + strings.TrimLeft(requested.Path, `/\`), RawQuery: requested.RawQuery}
+	return ctx.Redirect(http.StatusSeeOther, target.RequestURI())
 }
 
 func respondCodeRefused(ctx *echo.Context) error {

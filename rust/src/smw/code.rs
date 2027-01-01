@@ -124,10 +124,11 @@ fn is_navigation_get(method: &Method, headers: &HeaderMap) -> bool {
 }
 
 fn respond_code_stripped(uri: &http::Uri) -> Response {
-    let target = uri
-        .path_and_query()
-        .map(|p| p.as_str().to_string())
-        .unwrap_or_else(|| "/".to_string());
+    let requested = uri.path_and_query().map(|p| p.as_str()).unwrap_or("/");
+    let target = format!(
+        "/{}",
+        requested.trim_start_matches(|c| c == '/' || c == '\\')
+    );
     let mut response = StatusCode::SEE_OTHER.into_response();
     if let Ok(v) = HeaderValue::from_str(&target) {
         response.headers_mut().insert(LOCATION, v);

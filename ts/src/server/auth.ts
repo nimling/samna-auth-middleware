@@ -39,7 +39,7 @@ import {
   postRefreshToken,
   validateToken
 } from './token.js'
-import { countRate, rateSettings } from './ratelimit.js'
+import { countRate, trustedProxy, rateSettings } from './ratelimit.js'
 import { ANONYMOUS_USER_ID, isUUID } from './uuid.js'
 
 export const SEQ_TIMEOUT_MS = 10000
@@ -539,7 +539,7 @@ export class Authenticator {
   }
 
   private stripped(pending: Pending): AuthRefused {
-    return { ok: false, status: 303, body: '', headers: {}, setCookies: pending.setCookies, location: pending.url }
+    return { ok: false, status: 303, body: '', headers: {}, setCookies: pending.setCookies, location: `/${pending.url.replace(/^[/\\]+/, '')}` }
   }
 
   private async rateLimited(req: AuthRequest, pending: Pending, feature: string): Promise<AuthRefused | null> {
@@ -570,13 +570,10 @@ export class Authenticator {
   }
 
   clientAddress(req: AuthRequest): string {
-    if (this.trustProxy) {
-      const forwarded = header(req.headers, 'x-forwarded-for')
-      if (forwarded !== '') return forwarded.split(',')[0]!.trim()
-      const real = header(req.headers, 'x-real-ip')
-      if (real !== '') return real
-    }
-    return req.remoteAddress ?? ''
+    const remote = req.remoteAddress ?? ''
+    if (!this.trustProxy || !trustedProxy(remote)) return remote
+    const hops = header(req.headers, 'x-forwarded-for').split(',').map((hop) => hop.trim()).filter((hop) => hop !== '')
+    return [...hops].reverse().find((hop) => !trustedProxy(hop)) ?? hops[0] ?? remote
   }
 
   private async serveCode(req: AuthRequest, pending: Pending, value: string, source: CodeSource): Promise<AuthResult> {

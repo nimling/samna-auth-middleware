@@ -246,10 +246,16 @@ describe('anonymous', () => {
     expect((result as { headers: Record<string, string> }).headers['X-RateLimit-Remaining']).toBe('9')
   })
 
-  it('takes the address from X-Forwarded-For when it trusts the proxy', async () => {
+  it('takes the last address a trusted proxy did not add from X-Forwarded-For', async () => {
     const { auth, calls } = fixture()
-    await auth.authenticate(request({ headers: { 'x-forwarded-for': '198.51.100.7, 10.0.0.1' } }))
+    await auth.authenticate(request({ remoteAddress: '10.0.0.5', headers: { 'x-forwarded-for': '192.0.2.66, 198.51.100.7, 10.0.0.1' } }))
     expect(calls.find((c) => c.text.includes('rate_limit_gcra'))!.params[0]).toBe('ratelimit:anonymous:net:198.51.100.7/32')
+  })
+
+  it('keeps the peer address when the peer is not a trusted proxy', async () => {
+    const { auth, calls } = fixture()
+    await auth.authenticate(request({ headers: { 'x-forwarded-for': '192.0.2.66', 'x-real-ip': '192.0.2.67' } }))
+    expect(calls.find((c) => c.text.includes('rate_limit_gcra'))!.params[0]).toBe('ratelimit:anonymous:net:203.0.113.9/32')
   })
 
   it('refuses with 401, or the login redirect for a navigation, when the app grants nothing public', async () => {
@@ -295,6 +301,12 @@ describe('access code', () => {
     const result = await auth.authenticate(request({ url: `/page?a=1&samk=${value}`, headers: { accept: 'text/html' } }))
     expect(result).toMatchObject({ ok: false, status: 303, location: '/page?a=1' })
     expect((result as { setCookies: string[] }).setCookies[0]).toMatch(/^__Host-sauth_samk=invite-or-samk; Path=\/; Max-Age=\d+; HttpOnly; Secure; SameSite=Lax/)
+  })
+
+  it('never redirects a stripped code off the site', async () => {
+    const { auth } = fixture({ public: [publicClaim({ hash, query: true, header: false, cookie: true })] })
+    const result = await auth.authenticate(request({ url: `//x//evil.example/?samk=${value}`, headers: { accept: 'text/html' } }))
+    expect(result).toMatchObject({ ok: false, status: 303, location: '/evil.example/' })
   })
 
   it('removes the query code from the url the handler sees on an api call', async () => {

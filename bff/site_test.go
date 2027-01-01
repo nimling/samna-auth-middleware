@@ -1,6 +1,7 @@
 package bff_test
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -115,5 +116,13 @@ func TestSiteRouteAnswersTheIndexForATraversal(t *testing.T) {
 		if rec.Code != http.StatusOK || rec.Body.String() != want {
 			t.Fatalf("GET %s = %d %q, want 200 %q", target, rec.Code, rec.Body.String(), want)
 		}
+	}
+}
+
+func TestServeRefusesToStartWithoutASite(t *testing.T) {
+	err := bff.Serve(t.Context(), bff.Config{Port: "0", BasePath: "/api/auth"})
+
+	if !errors.Is(err, bff.ErrorSiteNotConfigured) {
+		t.Fatalf("serve = %v, want ErrorSiteNotConfigured", err)
 	}
 }

@@ -375,6 +375,28 @@ func TestAPublicCodeOnANavigationIsStrippedWithA303AndAHostCookie(t *testing.T) 
 	f.assertPublic(t, answer, shared.AnonymousUserID, shared.ACCESS_READ)
 }
 
+func TestAStrippedCodeNeverRedirectsOffTheSite(t *testing.T) {
+	f := getCodeFixture(t)
+	ends := time.Now().Add(time.Hour)
+	value, _ := f.grantPublic(t, f.readers, &shared.ClaimOptions{Samk: &shared.ClaimOptionsSamk{Query: true, Cookie: true}}, &ends)
+
+	for target, want := range map[string]string{
+		"//evil.example/?samk=" + value:          "/evil.example/",
+		"/%5Cevil.example/?samk=" + value:        "/evil.example/",
+		"///evil.example/a?view=1&samk=" + value: "/evil.example/a?view=1",
+	} {
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		req.Header.Set("Accept", "text/html")
+		rec, _ := serveGuard(t, f.org, shared.ACCESS_READ, req)
+		if rec.Code != http.StatusSeeOther {
+			t.Fatalf("a navigation carrying samk answers 303, got %d", rec.Code)
+		}
+		if loc := rec.Header().Get("Location"); loc != want {
+			t.Fatalf("the 303 for %q stays on the site at %q, got %q", target, want, loc)
+		}
+	}
+}
+
 func TestAPublicCodeInTheHeaderHoldsTheClaimAndIsTakenOffTheRequest(t *testing.T) {
 	f := getCodeFixture(t)
 	value, _ := f.grantPublic(t, f.readers, &shared.ClaimOptions{Samk: &shared.ClaimOptionsSamk{Header: true}}, nil)
