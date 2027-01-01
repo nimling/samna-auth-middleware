@@ -1,6 +1,7 @@
 package echo
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -54,12 +55,12 @@ func forwardedUser(ctx *echo.Context) *uuid.UUID {
 	return nil
 }
 
-func getOwnerAccess(ctx *echo.Context, objectID uuid.UUID, objectType string) (*shared.AccessClaim, error) {
+func getAccess(ctx *echo.Context, objectID uuid.UUID, objectType string, required shared.ClaimAccess) (*shared.AccessClaim, error) {
 	actor := forwardedUser(ctx)
 	if actor == nil {
 		return nil, errorsx.ErrForbidden
 	}
-	ac, err := sdb.Instance().MutationAccess(ctx.Request().Context(), *actor, objectID, objectType, shared.ACCESS_OWNER)
+	ac, err := sdb.Instance().MutationAccess(ctx.Request().Context(), *actor, objectID, objectType, required)
 	switch {
 	case errors.Is(err, shared.ErrNoAccess):
 		return nil, errorsx.ErrForbidden
@@ -69,6 +70,53 @@ func getOwnerAccess(ctx *echo.Context, objectID uuid.UUID, objectType string) (*
 		return nil, errorsx.ErrDbUnexpected
 	}
 	return ac, nil
+}
+
+func getClaimScope(ctx *echo.Context, claimID uuid.UUID) error {
+	appID, _ := ctx.Get("app_id").(uuid.UUID)
+	var linked bool
+	err := sdb.Instance().NewRaw(
+		"SELECT claimius.app_has_object(?, 'claimius.organization', sa_owner_id) FROM claimius.claim WHERE id = ? AND sa_deleted_at IS NULL",
+		appID, claimID).Scan(ctx.Request().Context(), &linked)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return errorsx.ErrNotFound
+	case err != nil:
+		return errorsx.ErrDbUnexpected
+	case !linked:
+		return errorsx.ErrNotFound
+	}
+	return nil
+}
+
+func getOrganizationScope(ctx *echo.Context, organizationID uuid.UUID) error {
+	appID, _ := ctx.Get("app_id").(uuid.UUID)
+	var linked bool
+	if err := sdb.Instance().NewRaw("SELECT claimius.app_has_object(?, 'claimius.organization', ?)", appID, organizationID).
+		Scan(ctx.Request().Context(), &linked); err != nil {
+		return errorsx.ErrDbUnexpected
+	}
+	if !linked {
+		return errorsx.ErrNotFound
+	}
+	return nil
+}
+
+func getActorGrant(ctx *echo.Context, grantID *uuid.UUID) error {
+	actor := forwardedUser(ctx)
+	if actor == nil || grantID == nil {
+		return errorsx.ErrForbidden
+	}
+	var held bool
+	if err := sdb.Instance().NewRaw(
+		"SELECT EXISTS (SELECT 1 FROM claimius.user_claim WHERE id = ? AND user_id = ? AND sa_deleted_at IS NULL)",
+		*grantID, *actor).Scan(ctx.Request().Context(), &held); err != nil {
+		return errorsx.ErrDbUnexpected
+	}
+	if !held {
+		return errorsx.ErrForbidden
+	}
+	return nil
 }
 
 func captureApp(ctx *echo.Context) (shared.SamnaApp, bool) {

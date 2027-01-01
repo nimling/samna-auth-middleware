@@ -96,7 +96,7 @@ func PutOrganization(ctx *echo.Context) error {
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
 	}
 	updated.ID = organizationID
-	ac, err := getOwnerAccess(ctx, organizationID, shared.OBJECT_TYPE_ORGANIZATION)
+	ac, err := getAccess(ctx, organizationID, shared.OBJECT_TYPE_ORGANIZATION, shared.ACCESS_OWNER)
 	if err != nil {
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
@@ -116,7 +116,7 @@ func DeleteOrganization(ctx *echo.Context) error {
 	if err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
 	}
-	ac, err := getOwnerAccess(ctx, organizationID, shared.OBJECT_TYPE_ORGANIZATION)
+	ac, err := getAccess(ctx, organizationID, shared.OBJECT_TYPE_ORGANIZATION, shared.ACCESS_OWNER)
 	if err != nil {
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}

@@ -126,7 +126,7 @@ func PutLocation(ctx *echo.Context) error {
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
 	}
 	updated.ID = locationID
-	ac, err := getOwnerAccess(ctx, locationID, shared.OBJECT_TYPE_LOCATION)
+	ac, err := getAccess(ctx, locationID, shared.OBJECT_TYPE_LOCATION, shared.ACCESS_OWNER)
 	if err != nil {
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
@@ -146,7 +146,7 @@ func DeleteLocation(ctx *echo.Context) error {
 	if err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "id must be a uuid")
 	}
-	ac, err := getOwnerAccess(ctx, locationID, shared.OBJECT_TYPE_LOCATION)
+	ac, err := getAccess(ctx, locationID, shared.OBJECT_TYPE_LOCATION, shared.ACCESS_OWNER)
 	if err != nil {
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}

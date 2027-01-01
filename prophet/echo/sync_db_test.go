@@ -73,10 +73,12 @@ func TestSyncSeqAnswersAWriteWithTheAppsSequence(t *testing.T) {
 	e := echo.New()
 	req := httptest.NewRequest(http.MethodPatch, "/", strings.NewReader(`{"reason":"sequenced"}`))
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+	req.Header.Set("SAuth-Forwarded-User", grantUser.String())
 	rec := httptest.NewRecorder()
 	ctx := e.NewContext(req, rec)
 	ctx.SetPathValues(echo.PathValues{{Name: "claim_id", Value: claimID.String()}, {Name: "id", Value: grantID.String()}})
 	ctx.Set("app_id", appID)
+	ctx.Set("app_secret", "gotest")
 	ctx.Set("request_id", uuid.New())
 	if err := smw.SyncSeq(pecho.PatchClaimUser)(ctx); err != nil || rec.Code != http.StatusOK {
 		t.Fatalf("patch grant: %v %d %s", err, rec.Code, rec.Body.String())

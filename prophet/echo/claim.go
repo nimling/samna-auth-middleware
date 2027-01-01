@@ -60,6 +60,9 @@ func GetClaim(ctx *echo.Context) error {
 	if err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
 	}
+	if err := getClaimScope(ctx, claimID); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
+	}
 	claim, err := getClaim(ctx, claimID)
 	if err != nil {
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
@@ -81,6 +84,12 @@ func PostClaim(ctx *echo.Context) error {
 	}
 	if !claim.HasKey("inherits") {
 		claim.Inherits = true
+	}
+	if err := getOrganizationScope(ctx, claim.OwnerID); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
+	}
+	if err := getActorGrant(ctx, claim.CreatedBy); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
 	rctx := ctx.Request().Context()
 	var id uuid.UUID
@@ -113,7 +122,7 @@ func PutClaim(ctx *echo.Context) error {
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
 	}
 	patch.ID = claimID
-	ac, err := getOwnerAccess(ctx, claimID, shared.OBJECT_TYPE_CLAIM)
+	ac, err := getAccess(ctx, claimID, shared.OBJECT_TYPE_CLAIM, shared.ACCESS_OWNER)
 	if err != nil {
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
@@ -180,7 +189,7 @@ func DeleteClaim(ctx *echo.Context) error {
 	if err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
 	}
-	ac, err := getOwnerAccess(ctx, claimID, shared.OBJECT_TYPE_CLAIM)
+	ac, err := getAccess(ctx, claimID, shared.OBJECT_TYPE_CLAIM, shared.ACCESS_OWNER)
 	if err != nil {
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
@@ -224,6 +233,12 @@ func PostClaimObject(ctx *echo.Context) error {
 	if !claimObject.HasKey("inherits") {
 		claimObject.Inherits = true
 	}
+	if err := getClaimScope(ctx, claimID); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
+	}
+	if err := getActorGrant(ctx, claimObject.CreatedBy); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
+	}
 	if err := sdb.Instance().RunInTx(ctx.Request().Context(), nil, func(c context.Context, tx bun.Tx) error {
 		if claimObject.ObjectCreatedBy != nil {
 			if _, err := tx.ExecContext(c, "SELECT set_config('claimius.object_created_by', ?, TRUE)", claimObject.ObjectCreatedBy.String()); err != nil {
@@ -252,6 +267,12 @@ func PatchClaimObject(ctx *echo.Context) error {
 	bindingID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "id must be a uuid")
+	}
+	if err := getClaimScope(ctx, claimID); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
+	}
+	if _, err := getAccess(ctx, claimID, shared.OBJECT_TYPE_CLAIM, shared.ACCESS_WRITE); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
 	var claimObjectID uuid.UUID
 	if err := sdb.Instance().NewSelect().
@@ -313,6 +334,9 @@ func DeleteClaimObject(ctx *echo.Context) error {
 	if err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
 	}
+	if err := getClaimScope(ctx, claimID); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
+	}
 	var claimObject ClaimObject
 	res, err := sdb.Instance().NewUpdate().
 		Model(&claimObject).
@@ -350,6 +374,15 @@ func PostClaimUser(ctx *echo.Context) error {
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
 	}
 	userClaim.ClaimID = claimID
+	if err := getClaimScope(ctx, claimID); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
+	}
+	if _, err := getAccess(ctx, claimID, shared.OBJECT_TYPE_CLAIM, shared.ACCESS_WRITE); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
+	}
+	if err := getActorGrant(ctx, userClaim.CreatedBy); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
+	}
 	options, value, err := shared.SealClaimOptions(userClaim.Options)
 	if err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, err.Error())
@@ -381,6 +414,12 @@ func PatchClaimUser(ctx *echo.Context) error {
 	grantID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "id must be a uuid")
+	}
+	if err := getClaimScope(ctx, claimID); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
+	}
+	if _, err := getAccess(ctx, claimID, shared.OBJECT_TYPE_CLAIM, shared.ACCESS_WRITE); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
 	var userClaimID uuid.UUID
 	if err := sdb.Instance().NewSelect().
@@ -452,6 +491,12 @@ func DeleteClaimUser(ctx *echo.Context) error {
 	grantID, err := uuid.Parse(ctx.Param("id"))
 	if err != nil {
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
+	}
+	if err := getClaimScope(ctx, claimID); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
+	}
+	if _, err := getAccess(ctx, claimID, shared.OBJECT_TYPE_CLAIM, shared.ACCESS_WRITE); err != nil {
+		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
 	var userClaim UserClaim
 	res, err := sdb.Instance().NewUpdate().

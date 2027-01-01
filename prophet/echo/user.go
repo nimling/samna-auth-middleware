@@ -301,7 +301,7 @@ func PutUser(ctx *echo.Context) error {
 	}
 	updUser.UserID = userID
 
-	ac, err := getOwnerAccess(ctx, userID, shared.OBJECT_TYPE_USER)
+	ac, err := getAccess(ctx, userID, shared.OBJECT_TYPE_USER, shared.ACCESS_OWNER)
 	if err != nil {
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
@@ -319,7 +319,7 @@ func DeleteUser(ctx *echo.Context) error {
 		return respond.Error(ctx, http.StatusBadRequest, "Malformed request")
 	}
 
-	ac, err := getOwnerAccess(ctx, userID, shared.OBJECT_TYPE_USER)
+	ac, err := getAccess(ctx, userID, shared.OBJECT_TYPE_USER, shared.ACCESS_OWNER)
 	if err != nil {
 		return respond.Error(ctx, errorsx.ErrToHttpCode(err), "")
 	}
