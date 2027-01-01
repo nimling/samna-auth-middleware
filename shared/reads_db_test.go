@@ -619,3 +619,25 @@ func TestModelsReadThroughTheGetViews(t *testing.T) {
 		t.Fatalf("claimius_reader must select the views: %v", err)
 	}
 }
+
+func TestNoFunctionIsExecutableThroughPublicAndTheReaderWritesNothing(t *testing.T) {
+	db := database(t)
+	ctx := context.Background()
+	var open, writers int
+	if err := db.NewRaw(`SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+		WHERE n.nspname = 'claimius' AND has_function_privilege('public', p.oid, 'EXECUTE')`).Scan(ctx, &open); err != nil {
+		t.Fatalf("public probe: %v", err)
+	}
+	if open != 0 {
+		t.Fatalf("%d claimius functions are executable through PUBLIC", open)
+	}
+	if err := db.NewRaw(`SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+		WHERE n.nspname = 'claimius'
+		  AND p.proname IN ('insert_claim', 'insert_user_claim', 'insert_claim_object', 'apply_peer_event', 'upsert_search_source', 'prune')
+		  AND has_function_privilege('claimius_reader', p.oid, 'EXECUTE')`).Scan(ctx, &writers); err != nil {
+		t.Fatalf("reader probe: %v", err)
+	}
+	if writers != 0 {
+		t.Fatalf("claimius_reader executes %d write functions", writers)
+	}
+}

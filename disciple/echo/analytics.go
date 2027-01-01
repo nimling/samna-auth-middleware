@@ -50,6 +50,7 @@ func GetConsent(ctx *echo.Context) error {
 }
 
 func PostConsent(ctx *echo.Context) error {
+	ctx.Request().Body = http.MaxBytesReader(ctx.Response(), ctx.Request().Body, analytics.CaptureBytesMax)
 	var body shared.ConsentRequest
 	if err := ctx.Bind(&body); err != nil {
 		return respondError(ctx, http.StatusBadRequest, "Bad request")
@@ -125,6 +126,7 @@ func captureDB(ctx *echo.Context) (*shared.DB, uuid.UUID) {
 }
 
 func PostAnalytics(ctx *echo.Context) error {
+	ctx.Request().Body = http.MaxBytesReader(ctx.Response(), ctx.Request().Body, analytics.CaptureBytesMax)
 	var body shared.AnalyticsBatch
 	if err := ctx.Bind(&body); err != nil {
 		return ctx.NoContent(http.StatusNoContent)

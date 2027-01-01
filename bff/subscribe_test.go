@@ -137,3 +137,37 @@ func TestPostSubscriptionRejectsAFeedOutsideTheSite(t *testing.T) {
 		t.Fatalf("status = %d, want 400", rec.Code)
 	}
 }
+
+func TestPostSubscriptionReadsTheFeedFromTheProxyAsAPathOnly(t *testing.T) {
+	capture := prophetStub(t)
+	var requested []string
+	site := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requested = append(requested, r.URL.Path+"|"+r.URL.RawQuery)
+		if r.URL.Path == "/moved.xml" {
+			http.Redirect(w, r, "/rss.xml", http.StatusFound)
+			return
+		}
+		_, _ = w.Write([]byte("<rss/>"))
+	}))
+	t.Cleanup(site.Close)
+
+	ctx, rec := subscribeContext(t, http.MethodPost, `{"email":"reader@example.com","feed":"/internal%3Fdrop=1","name":"news"}`)
+	if err := bff.PostSubscription(bff.Config{ProxyTarget: site.URL})(ctx); err != nil {
+		t.Fatalf("handler: %v", err)
+	}
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204", rec.Code)
+	}
+	if len(requested) != 1 || requested[0] != "/internal?drop=1|" {
+		t.Fatalf("the feed is read as a path with no query, got %v", requested)
+	}
+
+	capture.body = nil
+	ctx, _ = subscribeContext(t, http.MethodPost, `{"email":"reader@example.com","feed":"/moved.xml","name":"news"}`)
+	if err := bff.PostSubscription(bff.Config{ProxyTarget: site.URL})(ctx); err != nil {
+		t.Fatalf("handler: %v", err)
+	}
+	if len(requested) != 2 || capture.body["rss"] != "" {
+		t.Fatalf("a redirect is not followed and forwards no feed, got %v and %q", requested, capture.body["rss"])
+	}
+}

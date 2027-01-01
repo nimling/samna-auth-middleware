@@ -29,7 +29,14 @@ type subscribeForward struct {
 	RSS   string `json:"rss,omitempty"`
 }
 
-var feedClient = &http.Client{Timeout: 10 * time.Second}
+const feedLimit = 1 << 20
+
+var feedClient = &http.Client{
+	Timeout: 10 * time.Second,
+	CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
+}
 
 func subscriptionForward(ctx *echo.Context) (*subscribeForward, error) {
 	if ctx.Param("app_slug") != utils.Cfg().AppSlug {
@@ -111,7 +118,11 @@ func DeleteSubscription(ctx *echo.Context) error {
 
 func readFeed(config Config, feedPath string) ([]byte, error) {
 	if config.ProxyTarget != "" {
-		res, err := feedClient.Get(strings.TrimRight(config.ProxyTarget, "/") + feedPath)
+		target, err := url.Parse(config.ProxyTarget)
+		if err != nil {
+			return nil, err
+		}
+		res, err := feedClient.Get(target.JoinPath(feedPath).String())
 		if err != nil {
 			return nil, err
 		}
@@ -119,7 +130,7 @@ func readFeed(config Config, feedPath string) ([]byte, error) {
 		if res.StatusCode != http.StatusOK {
 			return nil, fmt.Errorf("feed responded %d", res.StatusCode)
 		}
-		return io.ReadAll(res.Body)
+		return io.ReadAll(io.LimitReader(res.Body, feedLimit))
 	}
 	clean := filepath.Clean(feedPath)
 	return os.ReadFile(filepath.Join(config.StaticDir, clean))

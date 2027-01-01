@@ -1,5 +1,5 @@
 BEGIN;
-SELECT plan(6);
+SELECT plan(8);
 
 SELECT is_empty($$
     SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
@@ -39,6 +39,18 @@ SELECT claimius._match_audit_partition_grants('claimius.audit_default');
 SELECT ok(NOT has_table_privilege('claimius_reader', 'claimius.audit_default', 'INSERT')
       AND has_table_privilege('claimius_disciple_client', 'claimius.audit_default', 'INSERT'),
     'a grant audit_default kept from the unpartitioned audit is taken back to the partitioned table''s');
+
+SELECT is_empty($$
+    SELECT p.oid::REGPROCEDURE FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'claimius' AND has_function_privilege('public', p.oid, 'EXECUTE')
+$$, 'no claimius function is executable through PUBLIC');
+
+SELECT is_empty($$
+    SELECT p.oid::REGPROCEDURE FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'claimius'
+      AND p.proname IN ('insert_claim', 'insert_user_claim', 'insert_claim_object', 'apply_peer_event', 'upsert_search_source', 'prune')
+      AND has_function_privilege('claimius_reader', p.oid, 'EXECUTE')
+$$, 'claimius_reader executes no write function');
 
 SELECT * FROM finish();
 ROLLBACK;

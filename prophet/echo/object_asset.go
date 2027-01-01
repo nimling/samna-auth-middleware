@@ -382,6 +382,7 @@ func getRelayedAssetData(ctx *echo.Context, target, token string) error {
 			ctx.Response().Header().Set(name, v)
 		}
 	}
+	ctx.Response().Header().Set(echo.HeaderXContentTypeOptions, "nosniff")
 	ctx.Response().WriteHeader(resp.StatusCode)
 	if resp.StatusCode == http.StatusNotModified || resp.StatusCode == http.StatusRequestedRangeNotSatisfiable {
 		return nil
@@ -462,6 +463,7 @@ func getProphetAssetData(ctx *echo.Context, home objectAssetHome) error {
 	defer resp.Body.Close()
 	header := ctx.Response().Header()
 	header.Set(echo.HeaderContentType, asset.MimeType)
+	header.Set(echo.HeaderXContentTypeOptions, "nosniff")
 	if resp.ContentType != nil && *resp.ContentType != "" {
 		header.Set(echo.HeaderContentType, *resp.ContentType)
 	}
@@ -495,5 +497,6 @@ func putBlobNotModified(ctx *echo.Context, err error) (bool, error) {
 			ctx.Response().Header().Set(name, v)
 		}
 	}
+	ctx.Response().Header().Set(echo.HeaderXContentTypeOptions, "nosniff")
 	return true, ctx.NoContent(http.StatusNotModified)
 }

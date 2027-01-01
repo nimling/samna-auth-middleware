@@ -125,6 +125,7 @@ func GetConsent(ctx *echo.Context) error {
 }
 
 func PostConsent(ctx *echo.Context) error {
+	ctx.Request().Body = http.MaxBytesReader(ctx.Response(), ctx.Request().Body, analytics.CaptureBytesMax)
 	app, ok := captureApp(ctx)
 	if !ok {
 		return respond.Error(ctx, http.StatusUnauthorized, "Unauthorized")
@@ -156,6 +157,7 @@ func PostConsent(ctx *echo.Context) error {
 }
 
 func PostAnalytics(ctx *echo.Context) error {
+	ctx.Request().Body = http.MaxBytesReader(ctx.Response(), ctx.Request().Body, analytics.CaptureBytesMax)
 	app, ok := captureApp(ctx)
 	if !ok {
 		return respond.Error(ctx, http.StatusUnauthorized, "Unauthorized")

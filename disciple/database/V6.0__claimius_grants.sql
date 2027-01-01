@@ -13,6 +13,7 @@ COMMENT ON VIEW claimius.get_grants IS 'Every user_claim row as it stands, soft 
 CREATE OR REPLACE FUNCTION claimius._grant_disciple_roles()
     RETURNS VOID AS $$
 BEGIN
+    EXECUTE 'REVOKE EXECUTE ON ALL FUNCTIONS IN SCHEMA claimius FROM PUBLIC';
     EXECUTE 'GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA claimius TO claimius_reader';
     EXECUTE 'REVOKE EXECUTE ON FUNCTION claimius.insert_claim, claimius.update_claim, claimius.delete_claim,
              claimius.insert_user_claim, claimius.update_user_claim, claimius.delete_user_claim,

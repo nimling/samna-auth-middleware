@@ -62,6 +62,9 @@ func TestTheRelayCarriesAProphetTokenAndPassesTheHomeAnswerThrough(t *testing.T)
 	if err := getRelayedAssetData(ctx, target, token); err != nil {
 		t.Fatalf("relay: %v", err)
 	}
+	if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Fatalf("asset data is never sniffed, got %q", got)
+	}
 	if seen.URL.Path != "/api/auth/asset/"+assetID.String()+"/data" {
 		t.Fatalf("the relay asks the home for the asset by its id, got %s", seen.URL.Path)
 	}

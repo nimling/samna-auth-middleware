@@ -208,6 +208,7 @@ func putProphetResponse(ctx *echo.Context, linkID uuid.UUID, cache AssetCache, r
 			ctx.Response().Header().Set(name, v)
 		}
 	}
+	ctx.Response().Header().Set(echo.HeaderXContentTypeOptions, "nosniff")
 	if resp.StatusCode != http.StatusOK {
 		ctx.Response().WriteHeader(resp.StatusCode)
 		if resp.StatusCode == http.StatusNotModified || resp.StatusCode == http.StatusRequestedRangeNotSatisfiable {
@@ -263,6 +264,7 @@ func putAssetResponse(ctx *echo.Context, res *AssetResponse, request http.Header
 			ctx.Response().Header().Set(name, v)
 		}
 	}
+	ctx.Response().Header().Set(echo.HeaderXContentTypeOptions, "nosniff")
 	if status == http.StatusOK && getAssetNotModified(res.Header, request) {
 		ctx.Response().Header().Del(echo.HeaderContentLength)
 		ctx.Response().WriteHeader(http.StatusNotModified)

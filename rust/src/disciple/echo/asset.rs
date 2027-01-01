@@ -283,6 +283,10 @@ fn copy_asset_headers(from: &HeaderMap, into: &mut HeaderMap) {
             );
         }
     }
+    into.insert(
+        http::header::X_CONTENT_TYPE_OPTIONS,
+        http::HeaderValue::from_static("nosniff"),
+    );
 }
 
 async fn put_prophet_response(
